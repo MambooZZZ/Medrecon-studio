@@ -39,6 +39,9 @@ class BaseOperator(ABC):
 
     operator_id: str
     version: str
+    display_name: str = ""
+    category: str = ""
+    description: str = ""
     input_spec: dict[str, ArtifactType]
     output_spec: dict[str, ArtifactType]
     params_schema: type[BaseModel]

@@ -19,6 +19,13 @@ from app.core.storage import get_storage
 async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
     configure_logging()
     get_storage().ensure_dirs()
+    from app.services.orchestrator import reconcile_active_runs_on_startup
+
+    try:
+        reconcile_active_runs_on_startup()
+    except Exception:
+        # Never block API startup if DB/broker is temporarily unavailable.
+        pass
     yield
 
 

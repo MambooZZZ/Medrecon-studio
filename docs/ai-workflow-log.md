@@ -74,3 +74,29 @@
   - `GET /api/v1/healthz`：`{"status":"ok","checks":{"postgres":"ok","redis":"ok","storage":"ok"}}`。
   - `frontend`：`openapi-typescript` 生成 `src/api/schema.d.ts`；`npm run typecheck && npm run build` 退出码 `0`。
   - 浏览器端到端验收：`admin` 登录 → `/volumes` 可见 `CT-1F3BB852-1DC3 (READY)` 与写操作按钮 → `/volumes/:id` NiiVue 渲染三视图并显示 `预览加载完成（RAS+ 放射学视角）`、肺窗切换正常、零控制台错误、无轮询重拉 `/preview` → `reviewer` 登录隐藏上传与删除按钮；后端 `reviewer` 上传校验返回 `403 FORBIDDEN`。
+
+## 2026-12-21 · 第 2 周：9 个 Must 算子、2 套预设、离线 CLI 与 DAG 调度引擎
+
+- **任务**：对齐 `docs/srs.md`（v1.1，严守 `v1.0-Core` 8 张表零新增表/字段/Redis 键）后，完成第 2 周全部算子内核、离线 CLI、2 套分支汇合预设、`dag_compiler`、`cache_resolver`、PG 行锁 `advance_run`、`execute_node`（二次锁防僵尸）与真实 PG/Redis + Docker 双队列验收。
+- **提示词要点**：规划第 2 周 → 对齐 `docs/srs.md` 范围（先完成 `v1.0-Core`，后续 ADR-006 叠加 `v1.0-Full`）→ 执行第 2 周。
+- **产出**：
+  - `engine/medrecon_engine/core/{metrics,registry,dag}.py`、`operators/{preprocess,segment,reconstruct,mesh}.py`（9 个 Must 算子，纯 `nibabel/scipy/skimage/trimesh`，中文 Pydantic Schema 与物理单位）、`presets.py`、`cli.py`、`__main__.py`；
+  - `engine/tests/{test_operators,test_dag_and_cli}.py`；
+  - `backend/app/schemas/pipeline.py`、`services/{dag_compiler,cache_resolver,orchestrator,template_service,run_service}.py`、`workers/tasks_compute.py`、更新 `workers/{celery_app,tasks_orchestrate}.py`、`api/v1/{operators,templates,runs}.py`、更新 `router.py` 与 `main.py` 启动对账；
+  - `scripts/seed_presets.py`、`backend/tests/test_orchestrator_integration.py`；
+  - 刷新 `frontend/src/api/schema.d.ts`（含 `/operators`、`/templates`、`/runs`）。
+- **发现的问题**：
+  1. `test_hu_clip_and_denoise` 测试夹具中单点脉冲值被下一行切片覆盖，且预期值误未计入中值滤波消除角落孤立点。
+  2. `run_service.create_run` 批量插入 `NodeExecution` 前缺少 `db.flush()`，触发 `psycopg` 外键顺序报错。
+  3. **关键并发缺陷（真实 Docker 双 Worker E2E 捕获）**：`advance_run_tx` 先锁 `pipeline_runs` 再锁 `node_executions`，而 `execute_node` 先锁 `node_executions` 再锁 `pipeline_runs`，并发时触发 PostgreSQL `DeadlockDetected`。
+- **修正**：
+  1. 修正测试夹具赋值顺序与孤立点消除断言。
+  2. `create_run` 在 `db.add(run)` 后增加 `db.flush()`。
+  3. 统一全局行锁顺序为 **始终先锁 `pipeline_runs`，再锁 `node_executions`**（覆盖 `tasks_compute.py` 认领锁、提交二次锁、`_finish_node_if_running` 以及 `orchestrator.py` `_mark_node_dispatch_failed`），重建并重启双 Worker 镜像。
+- **测试证据**：
+  - `pytest engine/tests -v`：`21 passed, 53 warnings in 6.52s`（含分层卫生检查确认零 `SimpleITK`/Web/DB 导入）。
+  - `CT-chest.nrrd` 离线 CLI 实测：`ct_bone_recon` **43.54 s**（`bone_clean=373.1571 cm³`，`617,238 → 300,000` 面）；`ct_lung_recon` **32.33 s**（`lung_clean=6502.5294 cm³`，`943,206 → 300,000` 面），均满足 SRS `< 90 s` 目标。
+  - `pytest backend/tests -v`（真实 `medrecon_test` PG + Redis）：`20 passed, 50 warnings in 9.65s`（覆盖并发汇聚不重派、缓存命中与物理文件删除失效、`SKIPPED` 传播、Broker 投递失败、30s Redis 节流、`RUNNING` 超时对账与晚到僵尸 Worker 二次锁丢弃）。
+  - `scripts/seed_presets.py` 两次幂等复跑：`created=2` → `skipped=2`。
+  - 真实 Docker 双队列端到端实跑（死锁修复后零异常）：`RUN1` 全量 `ct_bone_recon` **`SUCCEEDED`（56.70 s）**；`RUN2` 仅改 `smooth_1.iterations` `10 → 15`，**`SUCCEEDED`（7.27 s）**，7/9 上游节点 `cache_hit=True, duration_ms=0`。
+  - `frontend`：`npm run gen:api && npm run typecheck` 退出码 `0`。
