@@ -1,0 +1,20 @@
+FROM python:3.12-slim
+
+ARG PIP_INDEX_URL=https://pypi.tuna.tsinghua.edu.cn/simple
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    PIP_NO_CACHE_DIR=1 \
+    PIP_INDEX_URL=${PIP_INDEX_URL} \
+    HOME=/tmp \
+    XDG_CACHE_HOME=/tmp/.cache
+
+RUN groupadd -g 1000 appuser && useradd -m -u 1000 -g 1000 appuser
+
+WORKDIR /app
+COPY engine /app/engine
+COPY backend /app/backend
+
+RUN pip install --upgrade pip \
+    && pip install "/app/engine[ingest]" "/app/backend"
+
+USER appuser

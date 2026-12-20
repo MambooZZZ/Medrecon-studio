@@ -1,0 +1,116 @@
+import { Link, useParams } from "react-router-dom";
+import { useQuery } from "@tanstack/react-query";
+import { apiClient, extractErrorMessage } from "../api/client";
+import { NiiVuePreview } from "../features/viewer/NiiVuePreview";
+
+export function VolumeDetailPage() {
+  const { volumeId = "" } = useParams<{ volumeId: string }>();
+
+  const { data: volume, isLoading, error } = useQuery({
+    queryKey: ["volume", volumeId],
+    enabled: Boolean(volumeId),
+    queryFn: async () => {
+      const { data, error: apiErr } = await apiClient.GET("/api/v1/volumes/{volume_id}", {
+        params: { path: { volume_id: volumeId } },
+      });
+      if (apiErr || !data) {
+        throw new Error(extractErrorMessage(apiErr, "加载病例详情失败"));
+      }
+      return data;
+    },
+    refetchInterval: (query) => {
+      return query.state.data?.status === "INGESTING" ? 2000 : false;
+    },
+  });
+
+  if (isLoading) {
+    return (
+      <div className="page" style={{ color: "var(--muted)" }}>
+        正在加载病例详情...
+      </div>
+    );
+  }
+
+  if (error || !volume) {
+    return (
+      <div className="page">
+        <div className="error-banner">{error?.message ?? "未找到病例"}</div>
+        <Link to="/volumes">← 返回病例列表</Link>
+      </div>
+    );
+  }
+
+  const meta = volume.spatial_meta as
+    | {
+        shape?: number[];
+        spacing_mm?: number[];
+        orientation_codes?: string;
+        hu_min?: number;
+        hu_max?: number;
+        hu_valid?: boolean;
+      }
+    | null
+    | undefined;
+
+  return (
+    <div className="page">
+      <div
+        style={{
+          display: "flex",
+          justifyContent: "space-between",
+          alignItems: "center",
+          marginBottom: 12,
+          flexWrap: "wrap",
+          gap: 10,
+        }}
+      >
+        <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
+          <Link to="/volumes" style={{ fontSize: 13 }}>
+            ← 返回列表
+          </Link>
+          <h2 className="mono" style={{ margin: 0 }}>
+            {volume.code}
+          </h2>
+          <span
+            className={`badge ${
+              volume.status === "READY"
+                ? "badge-ok"
+                : volume.status === "INGESTING"
+                ? "badge-info"
+                : "badge-err"
+            }`}
+          >
+            {volume.status}
+          </span>
+        </div>
+
+        {meta && (
+          <div style={{ fontSize: 12, color: "var(--muted)" }} className="mono">
+            {meta.orientation_codes ?? "RAS"} | {meta.shape?.join("×") ?? "—"} |{" "}
+            {meta.spacing_mm?.join(", ") ?? "—"} mm | HU [{meta.hu_min ?? "—"}, {meta.hu_max ?? "—"}]
+          </div>
+        )}
+      </div>
+
+      {volume.status === "FAILED" && (
+        <div className="error-banner">入库失败：{volume.error_message ?? "未知错误"}</div>
+      )}
+
+      {meta && meta.hu_valid === false && (
+        <div className="warning-banner">
+          HU 刻度警告：检测到最小体素值高于 -500 HU，当前影像可能为归一化灰阶而非真实 CT HU 值，后续阈值分割预设可能失效。
+        </div>
+      )}
+
+      {volume.status === "INGESTING" && (
+        <div className="card" style={{ color: "var(--muted)" }}>
+          正在后台异步转换为 RAS+ 标准体数据并生成按轴降采样预览，页面每 2 秒自动刷新状态...
+        </div>
+      )}
+
+      {volume.status === "READY" && volume.raw_artifact_id && (
+        <NiiVuePreview rawArtifactId={volume.raw_artifact_id} />
+      )}
+    </div>
+  );
+}

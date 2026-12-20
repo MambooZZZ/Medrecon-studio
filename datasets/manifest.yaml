@@ -1,0 +1,22 @@
+datasets:
+  - id: ct_chest
+    name: CTChest (3D Slicer Sample)
+    filename: CT-chest.nrrd
+    format: NRRD
+    modality: CT
+    url: https://github.com/Slicer/SlicerTestingData/releases/download/SHA256/4507b664690840abb6cb9af2d919377ffc4ef75b167cb6fd0f747befdb12e38e
+    sha256: 4507b664690840abb6cb9af2d919377ffc4ef75b167cb6fd0f747befdb12e38e
+    seed_default: true
+    license: BSD / Public Sample Data
+    notes: Bone and lung 3D reconstruction primary demo (no GT mask).
+
+  - id: coronacases_001
+    name: COVID-19-CT-Seg coronacases_001
+    filename: coronacases_001.nii.gz
+    format: NIFTI
+    modality: CT
+    url: https://zenodo.org/records/3757476
+    sha256: ""
+    seed_default: false
+    license: Non-commercial academic (CC BY 4.0 / Zenodo 3757476)
+    notes: Week 4 GT Dice benchmark candidate. Use raw coronacases_001~010 HU volumes and Lung_Mask (1=left, 2=right) only.

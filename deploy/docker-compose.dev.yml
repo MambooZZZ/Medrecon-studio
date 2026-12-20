@@ -1,0 +1,111 @@
+name: medrecon-dev
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-medrecon}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-medrecon}
+      POSTGRES_DB: ${POSTGRES_DB:-medrecon}
+    ports:
+      - "5432:5432"
+    volumes:
+      - pg_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-medrecon} -d ${POSTGRES_DB:-medrecon}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes"]
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  worker_default:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile.worker
+    restart: unless-stopped
+    user: "${HOST_UID:-1000}:${HOST_GID:-1000}"
+    env_file:
+      - ../.env
+    environment:
+      DATABASE_URL: postgresql+psycopg://medrecon:medrecon@postgres:5432/medrecon
+      REDIS_URL: redis://redis:6379/0
+      STORAGE_ROOT: /data
+      HOME: /tmp
+      XDG_CACHE_HOME: /tmp/.cache
+      TMPDIR: /data/.tmp
+    volumes:
+      - ../data/storage:/data
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    command:
+      - celery
+      - -A
+      - app.workers.celery_app:celery_app
+      - worker
+      - --loglevel=INFO
+      - -Q
+      - q_default
+      - -c
+      - "2"
+      - -n
+      - default@%h
+
+  worker_compute:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile.worker
+    restart: unless-stopped
+    user: "${HOST_UID:-1000}:${HOST_GID:-1000}"
+    env_file:
+      - ../.env
+    environment:
+      DATABASE_URL: postgresql+psycopg://medrecon:medrecon@postgres:5432/medrecon
+      REDIS_URL: redis://redis:6379/0
+      STORAGE_ROOT: /data
+      HOME: /tmp
+      XDG_CACHE_HOME: /tmp/.cache
+      TMPDIR: /data/.tmp
+      OMP_NUM_THREADS: "2"
+      OPENBLAS_NUM_THREADS: "2"
+      MKL_NUM_THREADS: "2"
+      WATCHFILES_FORCE_POLLING: "true"
+    volumes:
+      - ../data/storage:/data
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    command:
+      - celery
+      - -A
+      - app.workers.celery_app:celery_app
+      - worker
+      - --loglevel=INFO
+      - -Q
+      - q_compute
+      - -c
+      - "1"
+      - -n
+      - compute@%h
+
+volumes:
+  pg_data:
+  redis_data:

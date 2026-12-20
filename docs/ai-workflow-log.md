@@ -45,3 +45,32 @@
   - `pytest engine/tests -v`：`8 passed, 52 warnings in 2.84s`。
 
 
+
+## 2026-12-21 · 第 1 周 Day 3–7 最小全栈主干
+
+- **任务**：按方案 A（Windows 宿主机跑 FastAPI/Vite + Docker Desktop WSL2 后端跑 PG/Redis/Workers）打通最小全栈垂直切片：基础设施、8 张核心表迁移、Argon2id/JWT/RBAC、`StorageBackend`、`q_compute` 异步 NRRD/NIfTI 入库、种子脚本与最小前端 NiiVue 预览闭环。
+- **提示词要点**：对齐 Day 3–7 目录结构、容器方案与验收标准后，确认 Docker 就绪并执行 Day 3–7。
+- **产出**：
+  - `engine/medrecon_engine/deid/{__init__,ingest}.py`、`engine/tests/test_ingest.py`；
+  - `.env.example`、`datasets/manifest.yaml`、`deploy/{docker-compose.dev.yml,Dockerfile.backend,Dockerfile.worker}`；
+  - `backend/`（`pyproject.toml`、`alembic/` 8 张表迁移 `0001_initial_schema.py`、`app/core/*`、`app/models/*`、`app/schemas/*`、`app/services/*`、`app/api/v1/*`、`app/workers/*`、`tests/*`）；
+  - `scripts/{seed_users,seed_datasets}.py`；
+  - `frontend/`（Vite + React + TS + TanStack Query + `@niivue/niivue` 0.46 + `openapi-typescript` 自动生成的 `src/api/schema.d.ts`）。
+- **发现的问题**：
+  1. BuildKit 首次拉取 `python:3.12-slim` 元数据时 `auth.docker.io` 超时。
+  2. `backend/tests/test_storage.py` 捕获到 `PurePosixPath("volumes/./raw.nii.gz").parts` 自动折叠 `.` 导致未拦截。
+  3. Starlette 弃用警告：`HTTP_413_REQUEST_ENTITY_TOO_LARGE` 建议改为 `HTTP_413_CONTENT_TOO_LARGE`。
+  4. `@niivue/niivue` 0.46 中 `onLocationChange` 为实例属性而非 `NVConfigOptions` 选项；且 `data.mm` 为 4 元齐次向量 `[x, y, z, 1]`，导致十字线多显示了第 4 项 `1.00`。
+  5. 前端开发模式 React 18 `StrictMode` 双次挂载导致初次进入详情页触发 2 次并发 `/preview` 请求（之后无轮询重拉）。
+- **修正**：
+  1. 先 `docker pull python:3.12-slim` 再执行 `docker compose up -d --build` 成功。
+  2. `normalize_storage_key` 改为 `posix.split("/")` 严格校验并移除多余导入；状态码更新为 `HTTP_413_CONTENT_TOO_LARGE`；同步重建 `worker_default` / `worker_compute` 镜像。
+  3. `NiiVuePreview.tsx` 将 `onLocationChange` 挂到实例属性，并对 `d.mm` 取 `slice(0, 3)` 后经 `Array.from` 格式化为两位小数。
+- **测试证据**：
+  - `pytest engine/tests -v`：`12 passed, 52 warnings in 8.65s`。
+  - `alembic upgrade head`：8 张表及部分唯一索引创建完成；非 root `uid=1000(appuser)` 对 `/data/.tmp` 写入探针通过。
+  - `pytest backend/tests -v`（真实 `medrecon_test` PG）：`15 passed, 1 warning in 4.70s`。
+  - `scripts/seed_users.py` 与 `scripts/seed_datasets.py` 两次幂等复跑通过；真实 Docker `worker_compute` 完成 `CT-chest.nrrd` 入库（`READY`、`CT-1F3BB852-1DC3`、`shape=[512, 512, 139]`、`hu_valid=True`）。
+  - `GET /api/v1/healthz`：`{"status":"ok","checks":{"postgres":"ok","redis":"ok","storage":"ok"}}`。
+  - `frontend`：`openapi-typescript` 生成 `src/api/schema.d.ts`；`npm run typecheck && npm run build` 退出码 `0`。
+  - 浏览器端到端验收：`admin` 登录 → `/volumes` 可见 `CT-1F3BB852-1DC3 (READY)` 与写操作按钮 → `/volumes/:id` NiiVue 渲染三视图并显示 `预览加载完成（RAS+ 放射学视角）`、肺窗切换正常、零控制台错误、无轮询重拉 `/preview` → `reviewer` 登录隐藏上传与删除按钮；后端 `reviewer` 上传校验返回 `403 FORBIDDEN`。
