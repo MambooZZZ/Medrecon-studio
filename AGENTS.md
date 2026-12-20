@@ -44,7 +44,8 @@
 
 ## 5. 前端红线
 
-- NiiVue 保持全局线性插值；掩码使用 `setColormapLabel` 离散配色；没有网格时显式调用 `loadMeshes([])`。
+- NiiVue 保持全局线性插值（`setInterpolation(false)`）；掩码使用 `nv.volumes[i].setColormapLabel(cmap)`（或 `loadVolumes` 的 `colormapLabel` 字段）离散配色，禁止给 `nv.setColormapLabel` 传数字索引；开启放射学视角 `setRadiologicalConvention(true)` 并设 `setMeshThicknessOn2D(2.0)` 避免 2D 切片全深度投影；没有网格时显式调用 `loadMeshes([])`。
+- 十字线坐标 `data.mm` 为 `Float32Array`，格式化时使用 `Array.from(data.mm, (v) => Number(v).toFixed(2))`。
 - 复用同一个 Niivue 实例；Blob URL 在 `await` 加载完成后才 revoke；加载逻辑只依赖 `artifact.id`，不依赖轮询返回的对象引用。
 - API 类型只用 `openapi-typescript` 生成，禁止手写重复的接口类型。
 
