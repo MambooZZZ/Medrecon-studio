@@ -4,6 +4,7 @@ import { X } from "lucide-react";
 interface ModalProps {
   open: boolean;
   title: string;
+  description?: string;
   onClose: () => void;
   children: React.ReactNode;
   maxWidthClass?: string;
@@ -13,6 +14,7 @@ interface ModalProps {
 export function Modal({
   open,
   title,
+  description,
   onClose,
   children,
   maxWidthClass = "max-w-lg",
@@ -40,8 +42,13 @@ export function Modal({
         className={`w-full ${maxWidthClass} overflow-hidden rounded-[14px] border border-slate-200 bg-white shadow-2xl`}
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex items-center justify-between border-b border-slate-100 px-5 py-3.5">
-          <h3 className="m-0 text-sm font-bold text-slate-900">{title}</h3>
+        <div className="flex items-start justify-between border-b border-slate-100 px-5 py-3.5">
+          <div>
+            <h3 className="m-0 text-sm font-bold text-slate-900">{title}</h3>
+            {description && (
+              <p className="mt-1 mb-0 text-xs leading-relaxed text-slate-500">{description}</p>
+            )}
+          </div>
           <button
             type="button"
             onClick={onClose}

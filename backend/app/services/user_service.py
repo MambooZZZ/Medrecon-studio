@@ -5,7 +5,7 @@ from __future__ import annotations
 import uuid
 
 from fastapi import status
-from sqlalchemy import func, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
 from app.core.errors import AppError
@@ -27,7 +27,8 @@ def list_users(
 ) -> tuple[list[UserRead], int]:
     filters = []
     if q and q.strip():
-        filters.append(User.username.ilike(f"%{q.strip()}%"))
+        kw = f"%{q.strip()}%"
+        filters.append(or_(User.username.ilike(kw), User.display_name.ilike(kw)))
     if role:
         filters.append(User.role == role)
     if is_active is not None:
@@ -72,6 +73,8 @@ def create_user(
         username=payload.username,
         password_hash=hash_password(payload.password),
         role=payload.role,
+        display_name=payload.display_name.strip() if payload.display_name else None,
+        department=payload.department.strip() if payload.department else None,
         is_active=payload.is_active,
     )
     db.add(user)
@@ -123,6 +126,16 @@ def update_user(
     if payload.role is not None and payload.role != user.role:
         changes["role"] = {"from": user.role, "to": payload.role}
         user.role = payload.role
+    if payload.display_name is not None:
+        val = payload.display_name.strip() or None
+        if val != user.display_name:
+            changes["display_name"] = {"from": user.display_name, "to": val}
+            user.display_name = val
+    if payload.department is not None:
+        val = payload.department.strip() or None
+        if val != user.department:
+            changes["department"] = {"from": user.department, "to": val}
+            user.department = val
     if payload.is_active is not None and payload.is_active != user.is_active:
         changes["is_active"] = {"from": user.is_active, "to": payload.is_active}
         user.is_active = payload.is_active

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import uuid
 
-from fastapi import APIRouter, Depends, File, Query, Request, Response, UploadFile, status
+from fastapi import APIRouter, Depends, File, Form, Query, Request, Response, UploadFile, status
 from sqlalchemy.orm import Session
 
 from app.core.db import get_db
@@ -26,12 +26,28 @@ router = APIRouter(prefix="/volumes", tags=["volumes"])
 
 @router.get("", response_model=PaginatedResponse[VolumeRead])
 def list_volumes_endpoint(
+    request: Request,
+    project_id: uuid.UUID | None = Query(default=None),
+    volume_status: str | None = Query(default=None, alias="status"),
+    priority: str | None = Query(default=None),
+    q: str | None = Query(default=None),
     page: int = Query(default=1, ge=1),
     size: int = Query(default=20, ge=1, le=100),
-    _current_user: User = Depends(get_current_user),
+    current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> PaginatedResponse[VolumeRead]:
-    items, total = list_volumes(db, page=page, size=size)
+    ip = request.client.host if request.client else None
+    items, total = list_volumes(
+        db,
+        page=page,
+        size=size,
+        current_user=current_user,
+        project_id=project_id,
+        volume_status=volume_status,
+        priority=priority,
+        q=q,
+        ip_address=ip,
+    )
     return PaginatedResponse(items=items, total=total, page=page, size=size)
 
 
@@ -39,6 +55,12 @@ def list_volumes_endpoint(
 async def upload_volume_endpoint(
     request: Request,
     file: UploadFile = File(...),
+    project_id: uuid.UUID | None = Form(default=None),
+    patient_id: uuid.UUID | None = Form(default=None),
+    category_id: uuid.UUID | None = Form(default=None),
+    anatomy_region: str | None = Form(default=None),
+    clinical_purpose: str | None = Form(default=None),
+    priority: str = Form(default="NORMAL"),
     current_user: User = Depends(require_roles("ADMIN", "RESEARCHER")),
     db: Session = Depends(get_db),
     storage: StorageBackend = Depends(get_storage),
@@ -49,6 +71,12 @@ async def upload_volume_endpoint(
         storage,
         file=file,
         current_user=current_user,
+        project_id=project_id,
+        patient_id=patient_id,
+        category_id=category_id,
+        anatomy_region=anatomy_region,
+        clinical_purpose=clinical_purpose,
+        priority=priority,
         ip_address=ip,
     )
 
@@ -56,10 +84,12 @@ async def upload_volume_endpoint(
 @router.get("/{volume_id}", response_model=VolumeDetailRead)
 def get_volume_endpoint(
     volume_id: uuid.UUID,
-    _current_user: User = Depends(get_current_user),
+    request: Request,
+    current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> VolumeDetailRead:
-    return get_volume_detail(db, volume_id)
+    ip = request.client.host if request.client else None
+    return get_volume_detail(db, volume_id, current_user=current_user, ip_address=ip)
 
 
 @router.post("/{volume_id}/ground-truth", response_model=ArtifactRead, status_code=status.HTTP_201_CREATED)

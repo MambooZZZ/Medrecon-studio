@@ -26,7 +26,18 @@ class OperatorSpecRead(BaseModel):
 class TemplateCreate(BaseModel):
     template_key: str = Field(min_length=2, max_length=64, pattern=r"^[a-z0-9][a-z0-9_-]*$")
     name: str = Field(min_length=1, max_length=128)
+    description: str | None = None
+    tags: list[str] | None = None
     dag_definition: dict[str, Any]
+
+
+class TemplateUpdate(BaseModel):
+    """Metadata-only update; immutable dag_definition cannot be modified."""
+
+    name: str | None = Field(default=None, min_length=1, max_length=128)
+    description: str | None = None
+    is_active: bool | None = None
+    tags: list[str] | None = None
 
 
 class TemplateRead(BaseModel):
@@ -36,7 +47,10 @@ class TemplateRead(BaseModel):
     template_key: str
     version: int
     name: str
+    description: str | None = None
     is_preset: bool
+    is_active: bool = True
+    tags: list[str] | None = None
     dag_definition: dict[str, Any]
     created_by: uuid.UUID | None
     created_at: datetime

@@ -72,7 +72,7 @@ def get_current_user(
             message="登录凭证无效或已过期，请重新登录",
         ) from exc
 
-    # Always verify active status and live role against PostgreSQL (blueprint §4.5).
+    # Always verify active status, live role, and token_valid_after against PostgreSQL.
     user = db.get(User, user_id)
     if user is None or not user.is_active:
         raise AppError(
@@ -80,6 +80,14 @@ def get_current_user(
             code="USER_INACTIVE",
             message="账号不存在或已被停用",
         )
+    if user.token_valid_after is not None:
+        token_iat = int(payload.get("iat", 0))
+        if token_iat < int(user.token_valid_after.timestamp()):
+            raise AppError(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                code="TOKEN_REVOKED",
+                message="会话已失效，请重新登录",
+            )
     return user
 
 

@@ -21,6 +21,24 @@ export type EvaluationCreate = components["schemas"]["EvaluationCreate"];
 export type AuditLogRead = components["schemas"]["AuditLogRead"];
 export type UserCreate = components["schemas"]["UserCreate"];
 export type UserUpdate = components["schemas"]["UserUpdate"];
+export type ProjectRead = components["schemas"]["ProjectRead"];
+export type ProjectCreate = components["schemas"]["ProjectCreate"];
+export type ProjectUpdate = components["schemas"]["ProjectUpdate"];
+export type ProjectMemberRead = components["schemas"]["ProjectMemberRead"];
+export type PatientRead = components["schemas"]["PatientRead"];
+export type PatientDetailRead = components["schemas"]["PatientDetailRead"];
+export type PatientCreate = components["schemas"]["PatientCreate"];
+export type PatientUpdate = components["schemas"]["PatientUpdate"];
+export type ClinicalCategoryRead = components["schemas"]["ClinicalCategoryRead"];
+export type ClinicalCategoryCreate = components["schemas"]["ClinicalCategoryCreate"];
+export type ClinicalCategoryUpdate = components["schemas"]["ClinicalCategoryUpdate"];
+export type ClinicalRecordRead = components["schemas"]["ClinicalRecordRead"];
+export type ClinicalRecordDetailRead = components["schemas"]["ClinicalRecordDetailRead"];
+export type ClinicalRecordCreate = components["schemas"]["ClinicalRecordCreate"];
+export type ClinicalRecordUpdate = components["schemas"]["ClinicalRecordUpdate"];
+export type GeneratePlanRequest = components["schemas"]["GeneratePlanRequest"];
+export type DashboardSummaryRead = components["schemas"]["DashboardSummaryRead"];
+export type DashboardAnalyticsRead = components["schemas"]["DashboardAnalyticsRead"];
 export type PaginatedResponse_RunRead_ = components["schemas"]["PaginatedResponse_RunRead_"];
 export type PaginatedResponse_TemplateRead_ = components["schemas"]["PaginatedResponse_TemplateRead_"];
 
@@ -114,10 +132,28 @@ async function parseUploadError(resp: Response, fallbackPrefix: string): Promise
   return extractErrorMessage(payload, `${fallbackPrefix} (HTTP ${resp.status})`);
 }
 
-export async function uploadVolumeFile(file: File): Promise<VolumeRead> {
+export interface UploadVolumeOptions {
+  projectId?: string;
+  patientId?: string;
+  categoryId?: string;
+  anatomyRegion?: string;
+  clinicalPurpose?: string;
+  priority?: "NORMAL" | "URGENT";
+}
+
+export async function uploadVolumeFile(
+  file: File,
+  opts?: UploadVolumeOptions,
+): Promise<VolumeRead> {
   const token = getAccessToken();
   const form = new FormData();
   form.append("file", file);
+  if (opts?.projectId) form.append("project_id", opts.projectId);
+  if (opts?.patientId) form.append("patient_id", opts.patientId);
+  if (opts?.categoryId) form.append("category_id", opts.categoryId);
+  if (opts?.anatomyRegion) form.append("anatomy_region", opts.anatomyRegion);
+  if (opts?.clinicalPurpose) form.append("clinical_purpose", opts.clinicalPurpose);
+  if (opts?.priority) form.append("priority", opts.priority);
   const resp = await fetch("/api/v1/volumes", {
     method: "POST",
     headers: token ? { Authorization: `Bearer ${token}` } : {},

@@ -34,6 +34,11 @@ from app.models.user import User
 from app.models.volume import Volume
 from app.schemas.volume import ArtifactRead, VolumeDetailRead, VolumeRead
 from app.services.audit_service import record_audit_log
+from app.services.project_service import (
+    ensure_project_access,
+    get_or_create_default_project,
+    visible_project_condition,
+)
 
 logger = get_logger(__name__)
 
@@ -108,15 +113,55 @@ def _build_volume_read(
     )
 
 
-def list_volumes(db: Session, *, page: int, size: int) -> tuple[list[VolumeRead], int]:
-    total = db.execute(
-        select(func.count(Volume.id)).where(Volume.deleted_at.is_(None))
-    ).scalar_one()
+def list_volumes(
+    db: Session,
+    *,
+    page: int,
+    size: int,
+    current_user: User | None = None,
+    project_id: uuid.UUID | None = None,
+    volume_status: str | None = None,
+    priority: str | None = None,
+    q: str | None = None,
+    ip_address: str | None = None,
+) -> tuple[list[VolumeRead], int]:
+    filters = [Volume.deleted_at.is_(None)]
+    if project_id is not None:
+        if current_user is not None:
+            ensure_project_access(
+                db,
+                current_user,
+                project_id,
+                ip_address=ip_address,
+                resource_type="volume_list",
+                resource_id=project_id,
+            )
+        filters.append(Volume.project_id == project_id)
+    elif current_user is not None:
+        vis = visible_project_condition(current_user, Volume.project_id)
+        if vis is not None:
+            filters.append(vis)
+
+    if volume_status:
+        filters.append(Volume.status == volume_status)
+    if priority:
+        filters.append(Volume.priority == priority)
+    if q and q.strip():
+        kw = f"%{q.strip()}%"
+        filters.append(
+            or_(
+                Volume.code.ilike(kw),
+                Volume.anatomy_region.ilike(kw),
+                Volume.clinical_purpose.ilike(kw),
+            )
+        )
+
+    total = db.execute(select(func.count(Volume.id)).where(*filters)).scalar_one()
 
     rows = (
         db.execute(
             select(Volume)
-            .where(Volume.deleted_at.is_(None))
+            .where(*filters)
             .order_by(Volume.created_at.desc())
             .offset((page - 1) * size)
             .limit(size)
@@ -149,7 +194,13 @@ def list_volumes(db: Session, *, page: int, size: int) -> tuple[list[VolumeRead]
     ], int(total)
 
 
-def get_volume_detail(db: Session, volume_id: uuid.UUID) -> VolumeDetailRead:
+def get_volume_detail(
+    db: Session,
+    volume_id: uuid.UUID,
+    *,
+    current_user: User | None = None,
+    ip_address: str | None = None,
+) -> VolumeDetailRead:
     volume = db.execute(
         select(Volume).where(Volume.id == volume_id, Volume.deleted_at.is_(None))
     ).scalar_one_or_none()
@@ -158,6 +209,15 @@ def get_volume_detail(db: Session, volume_id: uuid.UUID) -> VolumeDetailRead:
             status_code=status.HTTP_404_NOT_FOUND,
             code="VOLUME_NOT_FOUND",
             message="未找到指定的病例体数据",
+        )
+    if current_user is not None:
+        ensure_project_access(
+            db,
+            current_user,
+            volume.project_id,
+            ip_address=ip_address,
+            resource_type="volume",
+            resource_id=volume.id,
         )
 
     artifacts = (
@@ -186,10 +246,31 @@ async def create_volume_from_upload(
     file: UploadFile,
     current_user: User,
     dataset_source: str = "upload",
+    project_id: uuid.UUID | None = None,
+    patient_id: uuid.UUID | None = None,
+    category_id: uuid.UUID | None = None,
+    anatomy_region: str | None = None,
+    clinical_purpose: str | None = None,
+    priority: str = "NORMAL",
     ip_address: str | None = None,
 ) -> VolumeRead:
     settings = get_settings()
     safe_name, source_format = validate_upload_filename(file.filename)
+
+    if project_id is not None:
+        proj = ensure_project_access(
+            db,
+            current_user,
+            project_id,
+            ip_address=ip_address,
+            resource_type="volume",
+            resource_id=project_id,
+        )
+        target_project_id = proj.id if proj is not None else get_or_create_default_project(db).id
+    else:
+        target_project_id = get_or_create_default_project(db).id
+
+    norm_priority = priority if priority in ("NORMAL", "URGENT") else "NORMAL"
 
     upload_id = uuid.uuid4().hex
     q_dir_key, q_dir_abs = storage.make_quarantine_dir(upload_id)
@@ -229,6 +310,12 @@ async def create_volume_from_upload(
     volume = Volume(
         id=uuid.uuid4(),
         code=generate_volume_code(hasher.hexdigest(), settings.deid_salt),
+        project_id=target_project_id,
+        patient_id=patient_id,
+        category_id=category_id,
+        anatomy_region=anatomy_region.strip() if anatomy_region else None,
+        clinical_purpose=clinical_purpose.strip() if clinical_purpose else None,
+        priority=norm_priority,
         modality="CT",
         source_format=source_format,
         dataset_source=dataset_source,
@@ -289,6 +376,14 @@ def soft_delete_volume(
             code="VOLUME_NOT_FOUND",
             message="未找到指定的病例体数据",
         )
+    ensure_project_access(
+        db,
+        current_user,
+        volume.project_id,
+        ip_address=ip_address,
+        resource_type="volume",
+        resource_id=volume.id,
+    )
 
     if current_user.role != "ADMIN" and volume.created_by != current_user.id:
         raise AppError(
@@ -357,6 +452,18 @@ async def bind_ground_truth_mask(
             code="VOLUME_NOT_FOUND",
             message="未找到指定的病例体数据",
         )
+    try:
+        ensure_project_access(
+            db,
+            current_user,
+            volume.project_id,
+            ip_address=ip_address,
+            resource_type="volume",
+            resource_id=volume.id,
+        )
+    except AppError:
+        await file.close()
+        raise
     if volume.status != "READY":
         await file.close()
         raise AppError(

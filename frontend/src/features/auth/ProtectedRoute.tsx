@@ -1,10 +1,17 @@
 import React from "react";
 import { Link, Navigate } from "react-router-dom";
-import { Activity, Database, Loader2, ShieldAlert } from "lucide-react";
+import { Activity, LayoutDashboard, Loader2, ShieldAlert } from "lucide-react";
 import type { UserRead } from "../../api/client";
 import { Button } from "../../components/ui/Button";
 import { Card } from "../../components/ui/Card";
 import { useAuth } from "./AuthContext";
+
+const ROLE_LABELS: Record<string, string> = {
+  ADMIN: "管理员",
+  RESEARCHER: "重建技师",
+  REVIEWER: "质控医师",
+  CLINICIAN: "临床医师",
+};
 
 interface ProtectedRouteProps {
   children: React.ReactNode;
@@ -41,14 +48,14 @@ export function ProtectedRoute({ children, allowedRoles }: ProtectedRouteProps) 
           </h2>
           <p className="mt-2.5 text-sm leading-relaxed text-slate-500">
             您当前以 <strong className="mono text-slate-800">{user.username}</strong>（角色：
-            <span className="mono font-medium text-slate-700">{user.role}</span>）登录。
+            <span className="font-medium text-slate-700">{ROLE_LABELS[user.role] ?? user.role}</span>）登录。
             此页面仅向 <strong className="mono text-slate-700">{roleHint}</strong> 角色开放。
           </p>
           <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
-            <Link to="/volumes">
+            <Link to="/dashboard">
               <Button variant="primary" size="md">
-                <Database className="h-4 w-4" />
-                返回病例中心
+                <LayoutDashboard className="h-4 w-4" />
+                返回临床工作台
               </Button>
             </Link>
             <Link to="/runs">

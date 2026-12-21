@@ -34,20 +34,33 @@ def create_evaluation_endpoint(
 
 @router.get("", response_model=PaginatedResponse[EvaluationRead])
 def list_evaluations_endpoint(
+    request: Request,
+    project_id: uuid.UUID | None = Query(default=None),
     volume_id: uuid.UUID | None = Query(default=None),
     page: int = Query(default=1, ge=1),
     size: int = Query(default=20, ge=1, le=100),
-    _current_user: User = Depends(get_current_user),
+    current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> PaginatedResponse[EvaluationRead]:
-    items, total = list_evaluations(db, volume_id=volume_id, page=page, size=size)
+    ip = request.client.host if request.client else None
+    items, total = list_evaluations(
+        db,
+        volume_id=volume_id,
+        project_id=project_id,
+        current_user=current_user,
+        page=page,
+        size=size,
+        ip_address=ip,
+    )
     return PaginatedResponse(items=items, total=total, page=page, size=size)
 
 
 @router.get("/{evaluation_id}", response_model=EvaluationRead)
 def get_evaluation_endpoint(
     evaluation_id: uuid.UUID,
-    _current_user: User = Depends(get_current_user),
+    request: Request,
+    current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> EvaluationRead:
-    return get_evaluation_detail(db, evaluation_id)
+    ip = request.client.host if request.client else None
+    return get_evaluation_detail(db, evaluation_id, current_user=current_user, ip_address=ip)

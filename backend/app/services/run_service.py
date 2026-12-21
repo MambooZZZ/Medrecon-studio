@@ -32,6 +32,7 @@ from app.services.orchestrator import (
     TERMINAL_RUN_STATES,
     trigger_reconcile_throttled,
 )
+from app.services.project_service import ensure_project_access, visible_project_condition
 
 logger = get_logger(__name__)
 
@@ -52,6 +53,14 @@ def create_run(
             code="VOLUME_NOT_FOUND",
             message="未找到指定的病例体数据",
         )
+    ensure_project_access(
+        db,
+        current_user,
+        volume.project_id,
+        ip_address=ip_address,
+        resource_type="volume",
+        resource_id=volume.id,
+    )
     # SRS FR-6.1 / FR-4.3 gate: future PENDING_DEID_REVIEW / REJECTED are automatically blocked.
     if volume.status != "READY":
         raise AppError(
@@ -145,17 +154,41 @@ def list_runs(
     volume_id: uuid.UUID | None,
     page: int,
     size: int,
+    current_user: User | None = None,
+    project_id: uuid.UUID | None = None,
+    run_status: str | None = None,
+    ip_address: str | None = None,
 ) -> tuple[list[RunRead], int]:
-    stmt = select(PipelineRun).where(PipelineRun.deleted_at.is_(None))
-    count_stmt = select(func.count(PipelineRun.id)).where(PipelineRun.deleted_at.is_(None))
-    if volume_id is not None:
-        stmt = stmt.where(PipelineRun.volume_id == volume_id)
-        count_stmt = count_stmt.where(PipelineRun.volume_id == volume_id)
+    vol_filters = [Volume.deleted_at.is_(None)]
+    if project_id is not None:
+        if current_user is not None:
+            ensure_project_access(
+                db,
+                current_user,
+                project_id,
+                ip_address=ip_address,
+                resource_type="run_list",
+                resource_id=project_id,
+            )
+        vol_filters.append(Volume.project_id == project_id)
+    elif current_user is not None:
+        vis = visible_project_condition(current_user, Volume.project_id)
+        if vis is not None:
+            vol_filters.append(vis)
 
-    total = db.execute(count_stmt).scalar_one()
+    visible_vol_ids = select(Volume.id).where(*vol_filters)
+    filters = [PipelineRun.deleted_at.is_(None), PipelineRun.volume_id.in_(visible_vol_ids)]
+    if volume_id is not None:
+        filters.append(PipelineRun.volume_id == volume_id)
+    if run_status:
+        filters.append(PipelineRun.status == run_status)
+
+    total = db.execute(select(func.count(PipelineRun.id)).where(*filters)).scalar_one()
     rows = (
         db.execute(
-            stmt.order_by(PipelineRun.created_at.desc())
+            select(PipelineRun)
+            .where(*filters)
+            .order_by(PipelineRun.created_at.desc())
             .offset((page - 1) * size)
             .limit(size)
         )
@@ -165,7 +198,14 @@ def list_runs(
     return [RunRead.model_validate(r) for r in rows], int(total)
 
 
-def get_run_detail(db: Session, run_id: uuid.UUID, *, reconcile: bool = True) -> RunDetailRead:
+def get_run_detail(
+    db: Session,
+    run_id: uuid.UUID,
+    *,
+    reconcile: bool = True,
+    current_user: User | None = None,
+    ip_address: str | None = None,
+) -> RunDetailRead:
     run = db.execute(
         select(PipelineRun).where(PipelineRun.id == run_id, PipelineRun.deleted_at.is_(None))
     ).scalar_one_or_none()
@@ -175,6 +215,17 @@ def get_run_detail(db: Session, run_id: uuid.UUID, *, reconcile: bool = True) ->
             code="RUN_NOT_FOUND",
             message="未找到指定的重建运行记录",
         )
+    if current_user is not None:
+        vol = db.get(Volume, run.volume_id)
+        if vol is not None:
+            ensure_project_access(
+                db,
+                current_user,
+                vol.project_id,
+                ip_address=ip_address,
+                resource_type="pipeline_run",
+                resource_id=run.id,
+            )
 
     if reconcile and run.status in NON_TERMINAL_RUN_STATES:
         trigger_reconcile_throttled(run.id)
@@ -270,6 +321,16 @@ def soft_delete_run(
             code="RUN_NOT_FOUND",
             message="未找到指定的重建运行记录",
         )
+    vol = db.get(Volume, run.volume_id)
+    if vol is not None:
+        ensure_project_access(
+            db,
+            current_user,
+            vol.project_id,
+            ip_address=ip_address,
+            resource_type="pipeline_run",
+            resource_id=run.id,
+        )
     if current_user.role != "ADMIN" and run.triggered_by != current_user.id:
         raise AppError(
             status_code=status.HTTP_403_FORBIDDEN,
@@ -314,6 +375,16 @@ def cancel_run(
             status_code=status.HTTP_404_NOT_FOUND,
             code="RUN_NOT_FOUND",
             message="未找到指定的重建运行记录",
+        )
+    vol = db.get(Volume, run.volume_id)
+    if vol is not None:
+        ensure_project_access(
+            db,
+            current_user,
+            vol.project_id,
+            ip_address=ip_address,
+            resource_type="pipeline_run",
+            resource_id=run.id,
         )
 
     if run.status in ("CANCELLED", "CANCELLING"):
@@ -425,6 +496,14 @@ def rerun_run(
             code="VOLUME_NOT_FOUND",
             message="未找到关联的病例体数据",
         )
+    ensure_project_access(
+        db,
+        current_user,
+        volume.project_id,
+        ip_address=ip_address,
+        resource_type="volume",
+        resource_id=volume.id,
+    )
     if volume.status != "READY":
         raise AppError(
             status_code=status.HTTP_409_CONFLICT,
@@ -487,7 +566,13 @@ def rerun_run(
     return RunRead.model_validate(new_run)
 
 
-def get_run_lineage(db: Session, run_id: uuid.UUID) -> RunLineageRead:
+def get_run_lineage(
+    db: Session,
+    run_id: uuid.UUID,
+    *,
+    current_user: User | None = None,
+    ip_address: str | None = None,
+) -> RunLineageRead:
     """Assemble directed lineage graph for a Run including raw source and cross-run cache origins."""
     run = db.execute(
         select(PipelineRun).where(PipelineRun.id == run_id, PipelineRun.deleted_at.is_(None))
@@ -498,6 +583,17 @@ def get_run_lineage(db: Session, run_id: uuid.UUID) -> RunLineageRead:
             code="RUN_NOT_FOUND",
             message="未找到指定的重建运行记录",
         )
+    if current_user is not None:
+        vol = db.get(Volume, run.volume_id)
+        if vol is not None:
+            ensure_project_access(
+                db,
+                current_user,
+                vol.project_id,
+                ip_address=ip_address,
+                resource_type="pipeline_run",
+                resource_id=run.id,
+            )
 
     raw_art = db.execute(
         select(Artifact).where(

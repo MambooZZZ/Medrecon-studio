@@ -207,3 +207,30 @@
     4. 3D 模式剖切面、着色器切换（`Outline → Phong`）、截图存档（`97.1 KB`）与离线 HTML 报告生成（`report_4362aa95.html`，`147,365 B`，含 `data:image/png;base64,` 内联图、全内联 `<style>`、零外链 URL、防外泄水印与免责声明）均验证通过；
     5. `/evaluations` 对比 GT vs `bone_clean.mask`（`3D Dice: 0.8571`、`IoU: 0.7500`、`5.632 vs 4.224 cm³`），刷新页面历史可恢复并渲染双色叠图；回病例详情尝试替换已引用 GT 返回 `409 GT_IN_USE`；
     6. `/admin/users` 新建并二次确认停用 `e2e_temp_rev`；`/admin/audit` 筛选 `EXPORT_*` 可见 `EXPORT_DICOM_ZIP`、`EXPORT_REPORT_HTML`、`EXPORT_STL`；`reviewer` 登录隐藏管理菜单，直访 `/admin/users` 正确渲染 `403 · 无权访问` 卡片。
+
+## 2026-12-22 · 阶段 4b：临床平台大改 Phase A（Tag: `week4b-clinical-phase-a`）
+
+- **任务**：在严格不修改 `0001_initial_schema.py`、不创建 `0003` 迁移、不改动 `engine/medrecon_engine/`、确保 Week 1–4a 全量测试零修改持续全绿的前提下，落地 `0002` 向后兼容增量迁移、4 角色层级 RBAC（增 `CLINICIAN`）与私有项目白名单守卫、Redis 登录防爆破限流、脱敏患者/分类字典/临床申请单与规则引擎参考建议持久化、角色化临床工作台 2×2 ECharts 看板以及常驻左侧分组导航 + 顶栏项目切换重构。
+- **提示词要点**：按已确认的阶段 4b 计划推进 → 完成自动化与混合环境浏览器 E2E 验收 → 修复发现问题 → 追加日志并提交打标 `week4b-clinical-phase-a`。
+- **产出**：
+  - **迁移与 ORM（`backend/`）**：新增 `alembic/versions/0002_clinical_archive_and_projects.py`（修订号 `0002_clinical_archive`，新建 `projects` / `project_members` / `patients` / `clinical_categories` / `clinical_records` 5 表，幂等初始化 `default (SHARED)` 项目、回填历史 `volumes` 与 5 类临床分类；为 `users` / `volumes` / `pipeline_templates` 增可空/默认扩展列）；新增 `app/models/clinical.py`，更新 `models/{user,volume,pipeline,__init__}.py`。
+  - **安全与业务服务**：新增 `app/core/rate_limit.py`（Redis `login_ratelimit:{ip}:{username}`，5 次/300 s 返 `429`）、`security.py` 增加 `token_valid_after` 校验、`auth_service.py` 接入限流；新增 `services/{project,patient,category,clinical_rule_engine,clinical_record,dashboard}_service.py`、`schemas/clinical.py`、`api/v1/{projects,patients,clinical_categories,clinical_records,dashboard}.py` 并注册至 `router.py`；为 `volumes`/`runs`/`artifacts`/`evaluations` 全部接入 `ensure_project_access`（私有非成员先提交 `PROJECT_ACCESS_DENIED` 审计再返 `403`）与 `?project_id=` 筛选，限制 `DICOM_ZIP` 仅 `ADMIN`/`RESEARCHER` 下载；`templates` 新增元数据 `PATCH /templates/{id}`；更新 `scripts/seed_users.py` 增第 4 角色 `clinician`（`CLINICIAN`）并补全中文显示名与科室；新增 `backend/tests/test_phase4b_clinical_platform.py`。
+  - **前端（`frontend/`）**：安装 `echarts`，通过 `npm run gen:api` 重新生成 `schema.d.ts` 并更新 `api/client.ts`；新增 `features/projects/ProjectContext.tsx`、`components/layout/SidebarLayout.tsx`（56px 顶栏 + 项目切换下拉 + 通知铃铛占位 + 228px/64px 左侧分组导航）、`components/charts/EChartCard.tsx`（`ResizeObserver` + 卸载强制 `chart.dispose()`）、`pages/{DashboardPage,PatientsPage,ClinicalRecordsPage,ClinicalRecordDetailPage,AdminProjectsPage,AdminCategoriesPage}.tsx`；更新 `App.tsx`（`/` → `/dashboard`、中文 404 兜底）、`LoginPage.tsx`、`ProtectedRoute.tsx`、`VolumesPage.tsx`、`RunsPage.tsx`、`EvaluationsPage.tsx`、`AdminUsersPage.tsx` 与 `Modal.tsx`（补可选 `description` 属性）。
+- **发现的问题**：
+  1. 首次运行 `alembic upgrade head` 报错 `StringDataRightTruncation`：Alembic 默认 `alembic_version.version_num` 为 `VARCHAR(32)`，而修订号 `"0002_clinical_archive_and_projects"` 为 34 字符。
+  2. 初次 `tsc --noEmit` 报错 `Modal` 缺少可选 `description` 属性、`DashboardPage` OpenAPI 可选数组空值保护与 `PatientsPage` 未使用 `React` 导入。
+  3. 浏览器 E2E 实测（较窄视口下 `final_step_49.png`）发现顶栏项目切换器因 `hidden md:flex` 在 `< 768px` 时隐藏。
+- **修正**：
+  1. 将 `0002` 迁移修订号缩短为 `"0002_clinical_archive"`（保持文件名不变）并重新迁移成功。
+  2. 为 `Modal.tsx` 补齐可选 `description` 属性，在 `DashboardPage.tsx` 补 `?? []` 并移除未使用导入。
+  3. 将 `SidebarLayout.tsx` 顶栏项目切换器改为全视口可见（`flex`，小屏 `max-w-[160px]`、桌面 `md:max-w-[230px]`），重新构建并通过浏览器复验。
+- **测试证据**：
+  - `git diff backend/alembic/versions/0001_initial_schema.py`：为空（零修改）；未创建 `0003` 迁移。
+  - `alembic upgrade head` & `seed_users.py`：dev 库升级至 `0002_clinical_archive`，`created=1 (clinician), updated=3`。
+  - `pytest engine/tests -v`：`27 passed, 55 warnings`（零改动）。
+  - `pytest backend/tests -v`：`31 passed, 53 warnings`（原 26 项零修改全绿 + 新增 `TC-B01`/`TC-B02`/`TC-B03`/`TC-B06`/`TC-B08` 5 项全绿）。
+  - `frontend`：`npm run gen:api && npm run typecheck && npm run build` 退出码 `0`。
+  - 真实混合环境浏览器 E2E（`http://127.0.0.1:5173`，`admin` → `clinician` → `researcher` 全部流程，`0` 控制台错误、`0` WebGL 错误）：
+    1. `admin` 登录直达 `/dashboard`（4 KPI + 2×2 ECharts `7/14/30` 天切换 + 侧栏折叠/展开）；`/admin/projects` 新建 `PRIVATE` 项目 `cardio_priv` 并仅加 `researcher`；`/admin/categories` 验证 5 预置分类并新建/启停 `pelvis_e2e`；`/admin/users` 显示 `clinician`（`张临床医师` · `临床医师`）。
+    2. `clinician` 登录确认侧栏隐藏「重建工坊」与「系统治理」、直访 `/workbench` 呈现 `403 · 无权访问`、项目列表不含 `cardio_priv`；`/patients` 输入手机号被 `400 PHI_INPUT_REJECTED` 拦截后建档 `PAT-E2E-001`；`/clinical-records` 发起加急申请单 `CR-20261221-92B0`。
+    3. `researcher` 登录工作台待办置顶看到加急 `CR-20261221-92B0`，顶栏项目切换器实时可见并验证切换 `胸外私有课题` 时 `授权病例总数` 从 `2 → 0 → 2` 联动更新；进入一体化诊疗页绑定 `CT-F29D4D64-80A3` 与 `Run 70235e84`，NiiVue 2D/3D 叠图正常；切换「创伤急救 Ⅰ~Ⅴ 级」勾选「张力性气胸」保存生成规则参考建议（`Ⅰ级 · 濒危/即刻致命伤（单项否决）`、`DISABLED`、强制免责声明），刷新页面后模型与参考建议均完整持久化。

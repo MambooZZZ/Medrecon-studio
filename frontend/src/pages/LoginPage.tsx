@@ -22,7 +22,7 @@ export function LoginPage() {
   const [submitting, setSubmitting] = useState(false);
 
   if (user) {
-    return <Navigate to="/volumes" replace />;
+    return <Navigate to="/dashboard" replace />;
   }
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -31,7 +31,7 @@ export function LoginPage() {
     setSubmitting(true);
     try {
       await login(username.trim(), password);
-      navigate("/volumes", { replace: true });
+      navigate("/dashboard", { replace: true });
     } catch (err) {
       setError(err instanceof Error ? err.message : "登录失败");
     } finally {
@@ -59,7 +59,7 @@ export function LoginPage() {
         <div className="relative z-10 max-w-xl">
           <div className="mb-4 inline-flex items-center gap-2 rounded-full bg-white/5 px-3 py-1 text-xs font-medium text-sky-300 ring-1 ring-white/10">
             <ShieldCheck className="h-3.5 w-3.5" />
-            v1.0-Core 临床辅助工作台
+            v3.0 临床影像质控与重建平台
           </div>
           <h1 className="m-0 text-3xl font-bold leading-snug tracking-tight text-white xl:text-[34px]">
             临床 CT 影像质控与

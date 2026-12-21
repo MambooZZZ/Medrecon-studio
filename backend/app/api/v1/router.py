@@ -6,9 +6,14 @@ from app.api.v1 import (
     artifacts,
     audit_logs,
     auth,
+    clinical_categories,
+    clinical_records,
+    dashboard,
     evaluations,
     health,
     operators,
+    patients,
+    projects,
     runs,
     templates,
     users,
@@ -19,6 +24,11 @@ api_v1_router = APIRouter(prefix="/api/v1")
 api_v1_router.include_router(health.router)
 api_v1_router.include_router(auth.router)
 api_v1_router.include_router(users.router)
+api_v1_router.include_router(dashboard.router)
+api_v1_router.include_router(projects.router)
+api_v1_router.include_router(patients.router)
+api_v1_router.include_router(clinical_categories.router)
+api_v1_router.include_router(clinical_records.router)
 api_v1_router.include_router(volumes.router)
 api_v1_router.include_router(artifacts.router)
 api_v1_router.include_router(operators.router)

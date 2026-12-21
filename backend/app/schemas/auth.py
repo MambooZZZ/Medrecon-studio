@@ -8,7 +8,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
-UserRole = Literal["ADMIN", "RESEARCHER", "REVIEWER"]
+UserRole = Literal["ADMIN", "RESEARCHER", "REVIEWER", "CLINICIAN"]
 
 
 class LoginRequest(BaseModel):
@@ -22,6 +22,8 @@ class UserRead(BaseModel):
     id: uuid.UUID
     username: str
     role: UserRole
+    display_name: str | None = None
+    department: str | None = None
     is_active: bool
     created_at: datetime
 

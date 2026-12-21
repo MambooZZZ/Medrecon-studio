@@ -10,6 +10,7 @@ import {
 } from "lucide-react";
 import { apiClient, extractErrorMessage, type RunRead } from "../api/client";
 import { canWriteRole, useAuth } from "../features/auth/AuthContext";
+import { useProject } from "../features/projects/ProjectContext";
 import { getStatusMeta } from "../features/pipeline/types";
 import { isRunTerminal, NON_TERMINAL_RUN_STATUSES } from "../features/pipeline/useRunPolling";
 import { Badge } from "../components/ui/Badge";
@@ -19,6 +20,7 @@ import { EmptyState } from "../components/ui/EmptyState";
 
 export function RunsPage() {
   const { user } = useAuth();
+  const { selectedProjectId } = useProject();
   const queryClient = useQueryClient();
   const [searchParams, setSearchParams] = useSearchParams();
   const filterVolumeId = searchParams.get("volumeId") ?? "";
@@ -27,10 +29,16 @@ export function RunsPage() {
   const canWrite = canWriteRole(user?.role);
 
   const volumesQuery = useQuery({
-    queryKey: ["volumes", "all-for-filter"],
+    queryKey: ["volumes", "all-for-filter", selectedProjectId || "all"],
     queryFn: async () => {
       const { data, error } = await apiClient.GET("/api/v1/volumes", {
-        params: { query: { page: 1, size: 100 } },
+        params: {
+          query: {
+            project_id: selectedProjectId || undefined,
+            page: 1,
+            size: 100,
+          },
+        },
       });
       if (error || !data) throw new Error(extractErrorMessage(error, "加载病例列表失败"));
       return data;
@@ -46,11 +54,12 @@ export function RunsPage() {
   }, [volumesQuery.data?.items]);
 
   const runsQuery = useQuery({
-    queryKey: ["runs", filterVolumeId || "all"],
+    queryKey: ["runs", selectedProjectId || "all", filterVolumeId || "all"],
     queryFn: async () => {
       const { data, error } = await apiClient.GET("/api/v1/runs", {
         params: {
           query: {
+            ...(selectedProjectId ? { project_id: selectedProjectId } : {}),
             ...(filterVolumeId ? { volume_id: filterVolumeId } : {}),
             page: 1,
             size: 50,

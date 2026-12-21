@@ -21,6 +21,7 @@ from app.schemas.evaluation import (
     EvaluationRead,
 )
 from app.services.audit_service import record_audit_log
+from app.services.project_service import ensure_project_access, visible_project_condition
 
 logger = get_logger(__name__)
 
@@ -105,6 +106,14 @@ def create_evaluation(
             code="VOLUME_NOT_FOUND",
             message="未找到指定的病例体数据",
         )
+    ensure_project_access(
+        db,
+        current_user,
+        volume.project_id,
+        ip_address=ip_address,
+        resource_type="volume",
+        resource_id=volume.id,
+    )
 
     base_art = db.get(Artifact, payload.baseline_artifact_id)
     cand_art = db.get(Artifact, payload.candidate_artifact_id)
@@ -194,19 +203,40 @@ def list_evaluations(
     db: Session,
     *,
     volume_id: uuid.UUID | None = None,
+    project_id: uuid.UUID | None = None,
+    current_user: User | None = None,
     page: int = 1,
     size: int = 20,
+    ip_address: str | None = None,
 ) -> tuple[list[EvaluationRead], int]:
-    stmt = select(EvaluationComparison)
-    count_stmt = select(func.count(EvaluationComparison.id))
-    if volume_id is not None:
-        stmt = stmt.where(EvaluationComparison.volume_id == volume_id)
-        count_stmt = count_stmt.where(EvaluationComparison.volume_id == volume_id)
+    vol_filters = [Volume.deleted_at.is_(None)]
+    if project_id is not None:
+        if current_user is not None:
+            ensure_project_access(
+                db,
+                current_user,
+                project_id,
+                ip_address=ip_address,
+                resource_type="evaluation_list",
+                resource_id=project_id,
+            )
+        vol_filters.append(Volume.project_id == project_id)
+    elif current_user is not None:
+        vis = visible_project_condition(current_user, Volume.project_id)
+        if vis is not None:
+            vol_filters.append(vis)
 
-    total = int(db.execute(count_stmt).scalar_one())
+    visible_vol_ids = select(Volume.id).where(*vol_filters)
+    filters = [EvaluationComparison.volume_id.in_(visible_vol_ids)]
+    if volume_id is not None:
+        filters.append(EvaluationComparison.volume_id == volume_id)
+
+    total = int(db.execute(select(func.count(EvaluationComparison.id)).where(*filters)).scalar_one())
     rows = list(
         db.execute(
-            stmt.order_by(EvaluationComparison.created_at.desc())
+            select(EvaluationComparison)
+            .where(*filters)
+            .order_by(EvaluationComparison.created_at.desc())
             .offset((page - 1) * size)
             .limit(size)
         )
@@ -216,7 +246,13 @@ def list_evaluations(
     return _enrich_evaluations(db, rows), total
 
 
-def get_evaluation_detail(db: Session, evaluation_id: uuid.UUID) -> EvaluationRead:
+def get_evaluation_detail(
+    db: Session,
+    evaluation_id: uuid.UUID,
+    *,
+    current_user: User | None = None,
+    ip_address: str | None = None,
+) -> EvaluationRead:
     comp = db.get(EvaluationComparison, evaluation_id)
     if comp is None:
         raise AppError(
@@ -224,4 +260,15 @@ def get_evaluation_detail(db: Session, evaluation_id: uuid.UUID) -> EvaluationRe
             code="EVALUATION_NOT_FOUND",
             message="未找到指定的对比评测记录",
         )
+    if current_user is not None:
+        vol = db.get(Volume, comp.volume_id)
+        if vol is not None:
+            ensure_project_access(
+                db,
+                current_user,
+                vol.project_id,
+                ip_address=ip_address,
+                resource_type="evaluation",
+                resource_id=comp.id,
+            )
     return _enrich_evaluations(db, [comp])[0]

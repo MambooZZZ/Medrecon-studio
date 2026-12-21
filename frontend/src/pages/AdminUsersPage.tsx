@@ -25,8 +25,9 @@ import { Modal } from "../components/ui/Modal";
 
 const ROLE_LABELS: Record<string, string> = {
   ADMIN: "管理员",
-  RESEARCHER: "技师",
+  RESEARCHER: "重建技师",
   REVIEWER: "质控医师",
+  CLINICIAN: "临床医师",
 };
 
 export function AdminUsersPage() {
@@ -42,6 +43,8 @@ export function AdminUsersPage() {
   const [createOpen, setCreateOpen] = useState(false);
   const [newUsername, setNewUsername] = useState("");
   const [newPassword, setNewPassword] = useState("");
+  const [newDisplayName, setNewDisplayName] = useState("");
+  const [newDepartment, setNewDepartment] = useState("");
   const [newRole, setNewRole] = useState<UserCreate["role"]>("RESEARCHER");
   const [formError, setFormError] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
@@ -82,6 +85,8 @@ export function AdminUsersPage() {
       setCreateOpen(false);
       setNewUsername("");
       setNewPassword("");
+      setNewDisplayName("");
+      setNewDepartment("");
       setNewRole("RESEARCHER");
       setFormError(null);
       void queryClient.invalidateQueries({ queryKey: ["admin-users"] });
@@ -121,6 +126,8 @@ export function AdminUsersPage() {
     createMutation.mutate({
       username: newUsername.trim(),
       password: newPassword,
+      display_name: newDisplayName.trim() || null,
+      department: newDepartment.trim() || null,
       role: newRole,
       is_active: true,
     });
@@ -184,8 +191,9 @@ export function AdminUsersPage() {
             >
               <option value="">全部角色</option>
               <option value="ADMIN">管理员</option>
-              <option value="RESEARCHER">技师</option>
+              <option value="RESEARCHER">重建技师</option>
               <option value="REVIEWER">质控医师</option>
+              <option value="CLINICIAN">临床医师</option>
             </select>
 
             <select
@@ -261,10 +269,20 @@ export function AdminUsersPage() {
                     <td className="px-4 py-3.5">
                       <div className="flex items-center gap-2">
                         <span className="flex h-7 w-7 items-center justify-center rounded-full bg-slate-900 text-xs font-semibold text-white">
-                          {u.username.slice(0, 1).toUpperCase()}
+                          {(u.display_name || u.username).slice(0, 1).toUpperCase()}
                         </span>
-                        <span className="mono font-semibold text-slate-900">{u.username}</span>
-                        {isSelf && <Badge variant="info">当前登录</Badge>}
+                        <div className="flex flex-col leading-tight">
+                          <div className="flex items-center gap-1.5">
+                            <span className="font-semibold text-slate-900">
+                              {u.display_name || u.username}
+                            </span>
+                            {isSelf && <Badge variant="info">当前登录</Badge>}
+                          </div>
+                          <span className="mono text-[11px] text-slate-400">
+                            {u.username}
+                            {u.department ? ` · ${u.department}` : ""}
+                          </span>
+                        </div>
                       </div>
                     </td>
                     <td className="px-4 py-3.5">
@@ -282,6 +300,7 @@ export function AdminUsersPage() {
                         <option value="ADMIN">{ROLE_LABELS.ADMIN}</option>
                         <option value="RESEARCHER">{ROLE_LABELS.RESEARCHER}</option>
                         <option value="REVIEWER">{ROLE_LABELS.REVIEWER}</option>
+                        <option value="CLINICIAN">{ROLE_LABELS.CLINICIAN}</option>
                       </select>
                     </td>
                     <td className="px-4 py-3.5">
@@ -383,6 +402,26 @@ export function AdminUsersPage() {
               className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-sky-500 focus:outline-none"
             />
           </div>
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="mb-1 block text-xs font-medium text-slate-700">姓名/显示名</label>
+              <input
+                value={newDisplayName}
+                onChange={(e) => setNewDisplayName(e.target.value)}
+                placeholder="例如：张医师"
+                className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-sky-500 focus:outline-none"
+              />
+            </div>
+            <div>
+              <label className="mb-1 block text-xs font-medium text-slate-700">所属科室</label>
+              <input
+                value={newDepartment}
+                onChange={(e) => setNewDepartment(e.target.value)}
+                placeholder="例如：胸外科"
+                className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-sky-500 focus:outline-none"
+              />
+            </div>
+          </div>
           <div>
             <label className="mb-1 block text-xs font-medium text-slate-700">授权角色</label>
             <select
@@ -390,8 +429,9 @@ export function AdminUsersPage() {
               onChange={(e) => setNewRole(e.target.value as UserCreate["role"])}
               className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm focus:border-sky-500 focus:outline-none"
             >
-              <option value="RESEARCHER">技师（上传/编排/重建/对比）</option>
-              <option value="REVIEWER">质控医师（只读阅片/截图/下载）</option>
+              <option value="RESEARCHER">重建技师（上传/编排/重建/对比）</option>
+              <option value="REVIEWER">质控医师（核验阅片/截图/提单）</option>
+              <option value="CLINICIAN">临床医师（患者建档/申请单/评估）</option>
               <option value="ADMIN">管理员（全部权限）</option>
             </select>
           </div>

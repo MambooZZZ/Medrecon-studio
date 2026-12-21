@@ -22,22 +22,38 @@ from app.services.audit_service import (
     EXPORT_ACTION_BY_ARTIFACT_TYPE,
     record_audit_log,
 )
+from app.services.project_service import ensure_project_access
 
 router = APIRouter(prefix="/artifacts", tags=["artifacts"])
 
 
-def _get_accessible_artifact(db: Session, artifact_id: uuid.UUID) -> Artifact:
-    artifact = db.execute(
-        select(Artifact)
+def _get_accessible_artifact(
+    db: Session,
+    artifact_id: uuid.UUID,
+    current_user: User,
+    *,
+    ip_address: str | None = None,
+) -> Artifact:
+    row = db.execute(
+        select(Artifact, Volume)
         .join(Volume, Volume.id == Artifact.volume_id)
         .where(Artifact.id == artifact_id, Volume.deleted_at.is_(None))
-    ).scalar_one_or_none()
-    if artifact is None:
+    ).one_or_none()
+    if row is None:
         raise AppError(
             status_code=status.HTTP_404_NOT_FOUND,
             code="ARTIFACT_NOT_FOUND",
             message="未找到指定的产物文件",
         )
+    artifact, volume = row
+    ensure_project_access(
+        db,
+        current_user,
+        volume.project_id,
+        ip_address=ip_address,
+        resource_type="artifact",
+        resource_id=artifact.id,
+    )
     return artifact
 
 
@@ -68,21 +84,25 @@ def _resolve_existing_file(storage: StorageBackend, key: str | None) -> Path:
 @router.get("/{artifact_id}", response_model=ArtifactRead)
 def get_artifact_endpoint(
     artifact_id: uuid.UUID,
-    _current_user: User = Depends(get_current_user),
+    request: Request,
+    current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> ArtifactRead:
-    artifact = _get_accessible_artifact(db, artifact_id)
+    ip = request.client.host if request.client else None
+    artifact = _get_accessible_artifact(db, artifact_id, current_user, ip_address=ip)
     return ArtifactRead.model_validate(artifact)
 
 
 @router.get("/{artifact_id}/preview")
 def download_artifact_preview(
     artifact_id: uuid.UUID,
-    _current_user: User = Depends(get_current_user),
+    request: Request,
+    current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
     storage: StorageBackend = Depends(get_storage),
 ) -> FileResponse:
-    artifact = _get_accessible_artifact(db, artifact_id)
+    ip = request.client.host if request.client else None
+    artifact = _get_accessible_artifact(db, artifact_id, current_user, ip_address=ip)
     path = _resolve_existing_file(storage, artifact.preview_storage_key)
     return FileResponse(
         path=path,
@@ -99,7 +119,14 @@ def download_artifact_file(
     db: Session = Depends(get_db),
     storage: StorageBackend = Depends(get_storage),
 ) -> FileResponse:
-    artifact = _get_accessible_artifact(db, artifact_id)
+    ip = request.client.host if request.client else None
+    artifact = _get_accessible_artifact(db, artifact_id, current_user, ip_address=ip)
+    if artifact.artifact_type == "DICOM_ZIP" and current_user.role not in ("ADMIN", "RESEARCHER"):
+        raise AppError(
+            status_code=status.HTTP_403_FORBIDDEN,
+            code="FORBIDDEN",
+            message="仅管理员或影像重建技师可导出脱敏 DICOM 压缩包",
+        )
     path = _resolve_existing_file(storage, artifact.storage_key)
 
     export_action = EXPORT_ACTION_BY_ARTIFACT_TYPE.get(artifact.artifact_type)

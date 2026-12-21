@@ -8,12 +8,16 @@ from fastapi import APIRouter, Depends, File, Form, Query, Request, Response, Up
 from sqlalchemy.orm import Session
 
 from app.core.db import get_db
+from app.core.errors import AppError
 from app.core.security import get_current_user, require_roles
 from app.core.storage import StorageBackend, get_storage
+from app.models.pipeline import PipelineRun
 from app.models.user import User
+from app.models.volume import Volume
 from app.schemas.common import PaginatedResponse
 from app.schemas.pipeline import RunCreate, RunDetailRead, RunLineageRead, RunRead
 from app.schemas.volume import ArtifactRead
+from app.services.project_service import ensure_project_access
 from app.services.report_builder import generate_run_html_report
 from app.services.run_service import (
     cancel_run,
@@ -40,25 +44,67 @@ def create_run_endpoint(
     return create_run(db, payload=payload, current_user=current_user, ip_address=ip)
 
 
+def _ensure_run_project_access(
+    db: Session,
+    run_id: uuid.UUID,
+    current_user: User,
+    ip_address: str | None = None,
+) -> None:
+    run = db.get(PipelineRun, run_id)
+    if run is None or run.deleted_at is not None:
+        raise AppError(
+            status_code=status.HTTP_404_NOT_FOUND,
+            code="RUN_NOT_FOUND",
+            message="未找到指定的重建运行记录",
+        )
+    vol = db.get(Volume, run.volume_id)
+    if vol is not None:
+        ensure_project_access(
+            db,
+            current_user,
+            vol.project_id,
+            ip_address=ip_address,
+            resource_type="pipeline_run",
+            resource_id=run.id,
+        )
+
+
 @router.get("", response_model=PaginatedResponse[RunRead])
 def list_runs_endpoint(
+    request: Request,
+    project_id: uuid.UUID | None = Query(default=None),
     volume_id: uuid.UUID | None = Query(default=None),
+    run_status: str | None = Query(default=None, alias="status"),
     page: int = Query(default=1, ge=1),
     size: int = Query(default=20, ge=1, le=100),
-    _current_user: User = Depends(get_current_user),
+    current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> PaginatedResponse[RunRead]:
-    items, total = list_runs(db, volume_id=volume_id, page=page, size=size)
+    ip = request.client.host if request.client else None
+    items, total = list_runs(
+        db,
+        volume_id=volume_id,
+        page=page,
+        size=size,
+        current_user=current_user,
+        project_id=project_id,
+        run_status=run_status,
+        ip_address=ip,
+    )
     return PaginatedResponse(items=items, total=total, page=page, size=size)
 
 
 @router.get("/{run_id}", response_model=RunDetailRead)
 def get_run_endpoint(
     run_id: uuid.UUID,
-    _current_user: User = Depends(get_current_user),
+    request: Request,
+    current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> RunDetailRead:
-    return get_run_detail(db, run_id, reconcile=True)
+    ip = request.client.host if request.client else None
+    return get_run_detail(
+        db, run_id, reconcile=True, current_user=current_user, ip_address=ip
+    )
 
 
 @router.post("/{run_id}/cancel", response_model=RunRead)
@@ -86,10 +132,12 @@ def rerun_run_endpoint(
 @router.get("/{run_id}/lineage", response_model=RunLineageRead)
 def get_run_lineage_endpoint(
     run_id: uuid.UUID,
-    _current_user: User = Depends(get_current_user),
+    request: Request,
+    current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> RunLineageRead:
-    return get_run_lineage(db, run_id)
+    ip = request.client.host if request.client else None
+    return get_run_lineage(db, run_id, current_user=current_user, ip_address=ip)
 
 
 @router.post("/{run_id}/screenshots", response_model=ArtifactRead, status_code=status.HTTP_201_CREATED)
@@ -104,6 +152,7 @@ async def upload_run_screenshot_endpoint(
     storage: StorageBackend = Depends(get_storage),
 ) -> ArtifactRead:
     ip = request.client.host if request.client else None
+    _ensure_run_project_access(db, run_id, current_user, ip_address=ip)
     return await save_run_screenshot(
         db,
         storage,
@@ -125,6 +174,7 @@ def create_run_report_endpoint(
     storage: StorageBackend = Depends(get_storage),
 ) -> ArtifactRead:
     ip = request.client.host if request.client else None
+    _ensure_run_project_access(db, run_id, current_user, ip_address=ip)
     return generate_run_html_report(
         db,
         storage,

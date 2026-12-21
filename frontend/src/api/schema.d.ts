@@ -90,6 +90,236 @@ export interface paths {
         patch: operations["update_user_endpoint_api_v1_users__user_id__patch"];
         trace?: never;
     };
+    "/api/v1/dashboard/summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Dashboard Summary Endpoint */
+        get: operations["dashboard_summary_endpoint_api_v1_dashboard_summary_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/dashboard/analytics": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Dashboard Analytics Endpoint */
+        get: operations["dashboard_analytics_endpoint_api_v1_dashboard_analytics_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Projects Endpoint */
+        get: operations["list_projects_endpoint_api_v1_projects_get"];
+        put?: never;
+        /** Create Project Endpoint */
+        post: operations["create_project_endpoint_api_v1_projects_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Update Project Endpoint */
+        patch: operations["update_project_endpoint_api_v1_projects__project_id__patch"];
+        trace?: never;
+    };
+    "/api/v1/projects/{project_id}/members": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Project Members Endpoint */
+        get: operations["list_project_members_endpoint_api_v1_projects__project_id__members_get"];
+        put?: never;
+        /** Add Project Members Endpoint */
+        post: operations["add_project_members_endpoint_api_v1_projects__project_id__members_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project_id}/members/{user_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Remove Project Member Endpoint */
+        delete: operations["remove_project_member_endpoint_api_v1_projects__project_id__members__user_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/patients": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Patients Endpoint */
+        get: operations["list_patients_endpoint_api_v1_patients_get"];
+        put?: never;
+        /** Create Patient Endpoint */
+        post: operations["create_patient_endpoint_api_v1_patients_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/patients/{patient_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Patient Endpoint */
+        get: operations["get_patient_endpoint_api_v1_patients__patient_id__get"];
+        put?: never;
+        post?: never;
+        /** Delete Patient Endpoint */
+        delete: operations["delete_patient_endpoint_api_v1_patients__patient_id__delete"];
+        options?: never;
+        head?: never;
+        /** Update Patient Endpoint */
+        patch: operations["update_patient_endpoint_api_v1_patients__patient_id__patch"];
+        trace?: never;
+    };
+    "/api/v1/clinical-categories": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Categories Endpoint */
+        get: operations["list_categories_endpoint_api_v1_clinical_categories_get"];
+        put?: never;
+        /** Create Category Endpoint */
+        post: operations["create_category_endpoint_api_v1_clinical_categories_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/clinical-categories/{category_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Update Category Endpoint */
+        patch: operations["update_category_endpoint_api_v1_clinical_categories__category_id__patch"];
+        trace?: never;
+    };
+    "/api/v1/clinical-records": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Clinical Records Endpoint */
+        get: operations["list_clinical_records_endpoint_api_v1_clinical_records_get"];
+        put?: never;
+        /** Create Clinical Record Endpoint */
+        post: operations["create_clinical_record_endpoint_api_v1_clinical_records_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/clinical-records/{record_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Clinical Record Endpoint */
+        get: operations["get_clinical_record_endpoint_api_v1_clinical_records__record_id__get"];
+        put?: never;
+        post?: never;
+        /** Delete Clinical Record Endpoint */
+        delete: operations["delete_clinical_record_endpoint_api_v1_clinical_records__record_id__delete"];
+        options?: never;
+        head?: never;
+        /** Update Clinical Record Endpoint */
+        patch: operations["update_clinical_record_endpoint_api_v1_clinical_records__record_id__patch"];
+        trace?: never;
+    };
+    "/api/v1/clinical-records/{record_id}/generate-plan": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Generate Clinical Plan Endpoint */
+        post: operations["generate_clinical_plan_endpoint_api_v1_clinical_records__record_id__generate_plan_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/volumes": {
         parameters: {
             query?: never;
@@ -227,6 +457,23 @@ export interface paths {
         options?: never;
         head?: never;
         patch?: never;
+        trace?: never;
+    };
+    "/api/v1/templates/{template_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Update Template Endpoint */
+        patch: operations["update_template_endpoint_api_v1_templates__template_id__patch"];
         trace?: never;
     };
     "/api/v1/templates/{template_key}/versions": {
@@ -514,6 +761,395 @@ export interface components {
              * Format: binary
              */
             file: string;
+            /** Project Id */
+            project_id?: string | null;
+            /** Patient Id */
+            patient_id?: string | null;
+            /** Category Id */
+            category_id?: string | null;
+            /** Anatomy Region */
+            anatomy_region?: string | null;
+            /** Clinical Purpose */
+            clinical_purpose?: string | null;
+            /**
+             * Priority
+             * @default NORMAL
+             */
+            priority: string;
+        };
+        /** CategoryStatItem */
+        CategoryStatItem: {
+            /** Name */
+            name: string;
+            /** Count */
+            count: number;
+        };
+        /** ClinicalCategoryCreate */
+        ClinicalCategoryCreate: {
+            /** Code */
+            code: string;
+            /** Name */
+            name: string;
+            /** Anatomy Region */
+            anatomy_region: string;
+            /** Description */
+            description?: string | null;
+            /**
+             * Is Active
+             * @default true
+             */
+            is_active: boolean;
+            /**
+             * Sort Order
+             * @default 0
+             */
+            sort_order: number;
+        };
+        /** ClinicalCategoryRead */
+        ClinicalCategoryRead: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Code */
+            code: string;
+            /** Name */
+            name: string;
+            /** Anatomy Region */
+            anatomy_region: string;
+            /** Description */
+            description?: string | null;
+            /** Is Active */
+            is_active: boolean;
+            /** Sort Order */
+            sort_order: number;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+        };
+        /** ClinicalCategoryUpdate */
+        ClinicalCategoryUpdate: {
+            /** Name */
+            name?: string | null;
+            /** Anatomy Region */
+            anatomy_region?: string | null;
+            /** Description */
+            description?: string | null;
+            /** Is Active */
+            is_active?: boolean | null;
+            /** Sort Order */
+            sort_order?: number | null;
+        };
+        /** ClinicalRecordCreate */
+        ClinicalRecordCreate: {
+            /** Project Id */
+            project_id?: string | null;
+            /** Patient Id */
+            patient_id?: string | null;
+            /** Volume Id */
+            volume_id?: string | null;
+            /** Category Id */
+            category_id?: string | null;
+            /** Anatomy Region */
+            anatomy_region: string;
+            /** Clinical Purpose */
+            clinical_purpose: string;
+            /**
+             * Priority
+             * @default NORMAL
+             * @enum {string}
+             */
+            priority: "NORMAL" | "URGENT";
+            /** Clinical Assessment */
+            clinical_assessment?: {
+                [key: string]: unknown;
+            } | null;
+            /** Findings Markdown */
+            findings_markdown?: string | null;
+        };
+        /** ClinicalRecordDetailRead */
+        ClinicalRecordDetailRead: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Record No */
+            record_no: string;
+            /**
+             * Project Id
+             * Format: uuid
+             */
+            project_id: string;
+            /** Project Name */
+            project_name?: string | null;
+            /** Patient Id */
+            patient_id?: string | null;
+            /** Patient Alias */
+            patient_alias?: string | null;
+            /** Patient Anon Code */
+            patient_anon_code?: string | null;
+            /** Volume Id */
+            volume_id?: string | null;
+            /** Volume Code */
+            volume_code?: string | null;
+            /** Category Id */
+            category_id?: string | null;
+            /** Category Name */
+            category_name?: string | null;
+            /** Primary Run Id */
+            primary_run_id?: string | null;
+            /**
+             * Requester Id
+             * Format: uuid
+             */
+            requester_id: string;
+            /** Requester Name */
+            requester_name?: string | null;
+            /** Anatomy Region */
+            anatomy_region: string;
+            /** Clinical Purpose */
+            clinical_purpose: string;
+            /** Priority */
+            priority: string;
+            /** Status */
+            status: string;
+            /**
+             * Sla Overdue
+             * @default false
+             */
+            sla_overdue: boolean;
+            /** Clinical Assessment */
+            clinical_assessment?: {
+                [key: string]: unknown;
+            } | null;
+            /** Findings Markdown */
+            findings_markdown?: string | null;
+            /** Reference Plan */
+            reference_plan?: {
+                [key: string]: unknown;
+            } | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+            volume_detail?: components["schemas"]["VolumeDetailRead"] | null;
+            primary_run_detail?: components["schemas"]["RunDetailRead"] | null;
+        };
+        /** ClinicalRecordRead */
+        ClinicalRecordRead: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Record No */
+            record_no: string;
+            /**
+             * Project Id
+             * Format: uuid
+             */
+            project_id: string;
+            /** Project Name */
+            project_name?: string | null;
+            /** Patient Id */
+            patient_id?: string | null;
+            /** Patient Alias */
+            patient_alias?: string | null;
+            /** Patient Anon Code */
+            patient_anon_code?: string | null;
+            /** Volume Id */
+            volume_id?: string | null;
+            /** Volume Code */
+            volume_code?: string | null;
+            /** Category Id */
+            category_id?: string | null;
+            /** Category Name */
+            category_name?: string | null;
+            /** Primary Run Id */
+            primary_run_id?: string | null;
+            /**
+             * Requester Id
+             * Format: uuid
+             */
+            requester_id: string;
+            /** Requester Name */
+            requester_name?: string | null;
+            /** Anatomy Region */
+            anatomy_region: string;
+            /** Clinical Purpose */
+            clinical_purpose: string;
+            /** Priority */
+            priority: string;
+            /** Status */
+            status: string;
+            /**
+             * Sla Overdue
+             * @default false
+             */
+            sla_overdue: boolean;
+            /** Clinical Assessment */
+            clinical_assessment?: {
+                [key: string]: unknown;
+            } | null;
+            /** Findings Markdown */
+            findings_markdown?: string | null;
+            /** Reference Plan */
+            reference_plan?: {
+                [key: string]: unknown;
+            } | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+        };
+        /** ClinicalRecordUpdate */
+        ClinicalRecordUpdate: {
+            /** Patient Id */
+            patient_id?: string | null;
+            /** Volume Id */
+            volume_id?: string | null;
+            /** Category Id */
+            category_id?: string | null;
+            /** Primary Run Id */
+            primary_run_id?: string | null;
+            /** Anatomy Region */
+            anatomy_region?: string | null;
+            /** Clinical Purpose */
+            clinical_purpose?: string | null;
+            /** Priority */
+            priority?: ("NORMAL" | "URGENT") | null;
+            /** Status */
+            status?: ("REQUESTED" | "IMAGING_READY" | "RECONSTRUCTING" | "IN_REVIEW" | "APPROVED" | "DELIVERED" | "CLOSED") | null;
+            /** Clinical Assessment */
+            clinical_assessment?: {
+                [key: string]: unknown;
+            } | null;
+            /** Findings Markdown */
+            findings_markdown?: string | null;
+        };
+        /** DailyTrendPoint */
+        DailyTrendPoint: {
+            /** Date */
+            date: string;
+            /** Volumes */
+            volumes: number;
+            /** Runs */
+            runs: number;
+            /** Succeeded Runs */
+            succeeded_runs: number;
+        };
+        /** DashboardAnalyticsRead */
+        DashboardAnalyticsRead: {
+            /** Project Id */
+            project_id?: string | null;
+            /** Days */
+            days: number;
+            /** Category Distribution */
+            category_distribution?: components["schemas"]["CategoryStatItem"][];
+            /** Daily Trend */
+            daily_trend?: components["schemas"]["DailyTrendPoint"][];
+            /** Record Statuses */
+            record_statuses?: components["schemas"]["StatusCountItem"][];
+            /** Run Statuses */
+            run_statuses?: components["schemas"]["StatusCountItem"][];
+            /**
+             * Cache Hit Nodes
+             * @default 0
+             */
+            cache_hit_nodes: number;
+            /**
+             * Computed Nodes
+             * @default 0
+             */
+            computed_nodes: number;
+            /**
+             * Cache Hit Rate
+             * @default 0
+             */
+            cache_hit_rate: number;
+            /**
+             * Estimated Saved Seconds
+             * @default 0
+             */
+            estimated_saved_seconds: number;
+            /** By Operator */
+            by_operator?: components["schemas"]["OperatorCacheStatItem"][];
+        };
+        /** DashboardSummaryRead */
+        DashboardSummaryRead: {
+            /** Role */
+            role: string;
+            /** Project Id */
+            project_id?: string | null;
+            /** Accessible Volumes */
+            accessible_volumes: number;
+            /** Pending Tasks Count */
+            pending_tasks_count: number;
+            /** Run Success Rate */
+            run_success_rate: number;
+            /** Avg Cache Hit Rate */
+            avg_cache_hit_rate: number;
+            /** Total Runs */
+            total_runs: number;
+            /** Total Records */
+            total_records: number;
+            /** Urgent Overdue Count */
+            urgent_overdue_count: number;
+            /** Todos */
+            todos?: components["schemas"]["DashboardTodoItem"][];
+            /** Recent Runs */
+            recent_runs?: {
+                [key: string]: unknown;
+            }[];
+        };
+        /** DashboardTodoItem */
+        DashboardTodoItem: {
+            /** Id */
+            id: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "clinical_record" | "volume" | "run";
+            /** Title */
+            title: string;
+            /** Subtitle */
+            subtitle: string;
+            /**
+             * Priority
+             * @default NORMAL
+             */
+            priority: string;
+            /** Status */
+            status: string;
+            /**
+             * Sla Overdue
+             * @default false
+             */
+            sla_overdue: boolean;
+            /** Link Path */
+            link_path: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
         };
         /** EvaluationArtifactSummary */
         EvaluationArtifactSummary: {
@@ -617,6 +1253,23 @@ export interface components {
             finished_at: string | null;
             baseline_artifact?: components["schemas"]["EvaluationArtifactSummary"] | null;
             candidate_artifact?: components["schemas"]["EvaluationArtifactSummary"] | null;
+        };
+        /** GeneratePlanRequest */
+        GeneratePlanRequest: {
+            /**
+             * Channel
+             * @default rule
+             * @enum {string}
+             */
+            channel: "rule" | "llm" | "both";
+            /** Scale Type */
+            scale_type?: ("thoracic_bone_preop" | "trauma_triage") | null;
+            /** Clinical Assessment */
+            clinical_assessment?: {
+                [key: string]: unknown;
+            } | null;
+            /** Findings Markdown */
+            findings_markdown?: string | null;
         };
         /** HTTPValidationError */
         HTTPValidationError: {
@@ -731,6 +1384,15 @@ export interface components {
             /** Artifacts */
             artifacts?: components["schemas"]["ArtifactRead"][];
         };
+        /** OperatorCacheStatItem */
+        OperatorCacheStatItem: {
+            /** Operator Id */
+            operator_id: string;
+            /** Cache Hits */
+            cache_hits: number;
+            /** Computed */
+            computed: number;
+        };
         /** OperatorSpecRead */
         OperatorSpecRead: {
             /** Operator Id */
@@ -769,10 +1431,32 @@ export interface components {
             /** Size */
             size: number;
         };
+        /** PaginatedResponse[ClinicalRecordRead] */
+        PaginatedResponse_ClinicalRecordRead_: {
+            /** Items */
+            items: components["schemas"]["ClinicalRecordRead"][];
+            /** Total */
+            total: number;
+            /** Page */
+            page: number;
+            /** Size */
+            size: number;
+        };
         /** PaginatedResponse[EvaluationRead] */
         PaginatedResponse_EvaluationRead_: {
             /** Items */
             items: components["schemas"]["EvaluationRead"][];
+            /** Total */
+            total: number;
+            /** Page */
+            page: number;
+            /** Size */
+            size: number;
+        };
+        /** PaginatedResponse[PatientRead] */
+        PaginatedResponse_PatientRead_: {
+            /** Items */
+            items: components["schemas"]["PatientRead"][];
             /** Total */
             total: number;
             /** Page */
@@ -823,6 +1507,234 @@ export interface components {
             page: number;
             /** Size */
             size: number;
+        };
+        /** PatientCreate */
+        PatientCreate: {
+            /** Project Id */
+            project_id?: string | null;
+            /** Anon Code */
+            anon_code: string;
+            /** Display Alias */
+            display_alias: string;
+            /**
+             * Gender
+             * @default U
+             * @enum {string}
+             */
+            gender: "M" | "F" | "U";
+            /** Age Group */
+            age_group?: string | null;
+            /**
+             * Care Status
+             * @default ACTIVE
+             * @enum {string}
+             */
+            care_status: "ACTIVE" | "COMPLETED" | "DISCHARGED";
+            /** Notes */
+            notes?: string | null;
+        };
+        /** PatientDetailRead */
+        PatientDetailRead: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Project Id
+             * Format: uuid
+             */
+            project_id: string;
+            /** Project Name */
+            project_name?: string | null;
+            /** Anon Code */
+            anon_code: string;
+            /** Display Alias */
+            display_alias: string;
+            /** Gender */
+            gender: string;
+            /** Age Group */
+            age_group?: string | null;
+            /** Care Status */
+            care_status: string;
+            /** Notes */
+            notes?: string | null;
+            /** Created By */
+            created_by?: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Volume Count
+             * @default 0
+             */
+            volume_count: number;
+            /**
+             * Record Count
+             * @default 0
+             */
+            record_count: number;
+            /** Volumes */
+            volumes?: components["schemas"]["VolumeRead"][];
+            /** Clinical Records */
+            clinical_records?: components["schemas"]["ClinicalRecordRead"][];
+        };
+        /** PatientRead */
+        PatientRead: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Project Id
+             * Format: uuid
+             */
+            project_id: string;
+            /** Project Name */
+            project_name?: string | null;
+            /** Anon Code */
+            anon_code: string;
+            /** Display Alias */
+            display_alias: string;
+            /** Gender */
+            gender: string;
+            /** Age Group */
+            age_group?: string | null;
+            /** Care Status */
+            care_status: string;
+            /** Notes */
+            notes?: string | null;
+            /** Created By */
+            created_by?: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Volume Count
+             * @default 0
+             */
+            volume_count: number;
+            /**
+             * Record Count
+             * @default 0
+             */
+            record_count: number;
+        };
+        /** PatientUpdate */
+        PatientUpdate: {
+            /** Display Alias */
+            display_alias?: string | null;
+            /** Gender */
+            gender?: ("M" | "F" | "U") | null;
+            /** Age Group */
+            age_group?: string | null;
+            /** Care Status */
+            care_status?: ("ACTIVE" | "COMPLETED" | "DISCHARGED") | null;
+            /** Notes */
+            notes?: string | null;
+        };
+        /** ProjectCreate */
+        ProjectCreate: {
+            /** Code */
+            code: string;
+            /** Name */
+            name: string;
+            /** Department */
+            department?: string | null;
+            /** Description */
+            description?: string | null;
+            /**
+             * Visibility
+             * @default SHARED
+             * @enum {string}
+             */
+            visibility: "SHARED" | "PRIVATE";
+        };
+        /** ProjectMemberAdd */
+        ProjectMemberAdd: {
+            /** User Ids */
+            user_ids: string[];
+        };
+        /** ProjectMemberRead */
+        ProjectMemberRead: {
+            /**
+             * Project Id
+             * Format: uuid
+             */
+            project_id: string;
+            /**
+             * User Id
+             * Format: uuid
+             */
+            user_id: string;
+            /** Username */
+            username: string;
+            /** Display Name */
+            display_name?: string | null;
+            /** Department */
+            department?: string | null;
+            /** Role */
+            role: string;
+            /** Is Active */
+            is_active: boolean;
+            /** Added By */
+            added_by?: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+        };
+        /** ProjectRead */
+        ProjectRead: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Code */
+            code: string;
+            /** Name */
+            name: string;
+            /** Department */
+            department?: string | null;
+            /** Description */
+            description?: string | null;
+            /** Visibility */
+            visibility: string;
+            /** Created By */
+            created_by?: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Member Count
+             * @default 0
+             */
+            member_count: number;
+            /**
+             * Volume Count
+             * @default 0
+             */
+            volume_count: number;
+        };
+        /** ProjectUpdate */
+        ProjectUpdate: {
+            /** Name */
+            name?: string | null;
+            /** Department */
+            department?: string | null;
+            /** Description */
+            description?: string | null;
+            /** Visibility */
+            visibility?: ("SHARED" | "PRIVATE") | null;
         };
         /** RunCreate */
         RunCreate: {
@@ -939,12 +1851,23 @@ export interface components {
             /** Finished At */
             finished_at: string | null;
         };
+        /** StatusCountItem */
+        StatusCountItem: {
+            /** Status */
+            status: string;
+            /** Count */
+            count: number;
+        };
         /** TemplateCreate */
         TemplateCreate: {
             /** Template Key */
             template_key: string;
             /** Name */
             name: string;
+            /** Description */
+            description?: string | null;
+            /** Tags */
+            tags?: string[] | null;
             /** Dag Definition */
             dag_definition: {
                 [key: string]: unknown;
@@ -963,8 +1886,17 @@ export interface components {
             version: number;
             /** Name */
             name: string;
+            /** Description */
+            description?: string | null;
             /** Is Preset */
             is_preset: boolean;
+            /**
+             * Is Active
+             * @default true
+             */
+            is_active: boolean;
+            /** Tags */
+            tags?: string[] | null;
             /** Dag Definition */
             dag_definition: {
                 [key: string]: unknown;
@@ -976,6 +1908,20 @@ export interface components {
              * Format: date-time
              */
             created_at: string;
+        };
+        /**
+         * TemplateUpdate
+         * @description Metadata-only update; immutable dag_definition cannot be modified.
+         */
+        TemplateUpdate: {
+            /** Name */
+            name?: string | null;
+            /** Description */
+            description?: string | null;
+            /** Is Active */
+            is_active?: boolean | null;
+            /** Tags */
+            tags?: string[] | null;
         };
         /** TokenResponse */
         TokenResponse: {
@@ -1002,7 +1948,11 @@ export interface components {
              * @default RESEARCHER
              * @enum {string}
              */
-            role: "ADMIN" | "RESEARCHER" | "REVIEWER";
+            role: "ADMIN" | "RESEARCHER" | "REVIEWER" | "CLINICIAN";
+            /** Display Name */
+            display_name?: string | null;
+            /** Department */
+            department?: string | null;
             /**
              * Is Active
              * @default true
@@ -1022,7 +1972,11 @@ export interface components {
              * Role
              * @enum {string}
              */
-            role: "ADMIN" | "RESEARCHER" | "REVIEWER";
+            role: "ADMIN" | "RESEARCHER" | "REVIEWER" | "CLINICIAN";
+            /** Display Name */
+            display_name?: string | null;
+            /** Department */
+            department?: string | null;
             /** Is Active */
             is_active: boolean;
             /**
@@ -1034,7 +1988,11 @@ export interface components {
         /** UserUpdate */
         UserUpdate: {
             /** Role */
-            role?: ("ADMIN" | "RESEARCHER" | "REVIEWER") | null;
+            role?: ("ADMIN" | "RESEARCHER" | "REVIEWER" | "CLINICIAN") | null;
+            /** Display Name */
+            display_name?: string | null;
+            /** Department */
+            department?: string | null;
             /** Is Active */
             is_active?: boolean | null;
         };
@@ -1060,6 +2018,23 @@ export interface components {
             id: string;
             /** Code */
             code: string;
+            /** Project Id */
+            project_id?: string | null;
+            /** Patient Id */
+            patient_id?: string | null;
+            /** Category Id */
+            category_id?: string | null;
+            /** Anatomy Region */
+            anatomy_region?: string | null;
+            /** Clinical Purpose */
+            clinical_purpose?: string | null;
+            /**
+             * Priority
+             * @default NORMAL
+             */
+            priority: string;
+            /** Tags */
+            tags?: string[] | null;
             /** Modality */
             modality: string;
             /** Source Format */
@@ -1103,6 +2078,23 @@ export interface components {
             id: string;
             /** Code */
             code: string;
+            /** Project Id */
+            project_id?: string | null;
+            /** Patient Id */
+            patient_id?: string | null;
+            /** Category Id */
+            category_id?: string | null;
+            /** Anatomy Region */
+            anatomy_region?: string | null;
+            /** Clinical Purpose */
+            clinical_purpose?: string | null;
+            /**
+             * Priority
+             * @default NORMAL
+             */
+            priority: string;
+            /** Tags */
+            tags?: string[] | null;
             /** Modality */
             modality: string;
             /** Source Format */
@@ -1320,9 +2312,723 @@ export interface operations {
             };
         };
     };
+    dashboard_summary_endpoint_api_v1_dashboard_summary_get: {
+        parameters: {
+            query?: {
+                project_id?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DashboardSummaryRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    dashboard_analytics_endpoint_api_v1_dashboard_analytics_get: {
+        parameters: {
+            query?: {
+                project_id?: string | null;
+                days?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DashboardAnalyticsRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_projects_endpoint_api_v1_projects_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectRead"][];
+                };
+            };
+        };
+    };
+    create_project_endpoint_api_v1_projects_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProjectCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_project_endpoint_api_v1_projects__project_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProjectUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_project_members_endpoint_api_v1_projects__project_id__members_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectMemberRead"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    add_project_members_endpoint_api_v1_projects__project_id__members_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProjectMemberAdd"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectMemberRead"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    remove_project_member_endpoint_api_v1_projects__project_id__members__user_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+                user_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_patients_endpoint_api_v1_patients_get: {
+        parameters: {
+            query?: {
+                project_id?: string | null;
+                care_status?: string | null;
+                q?: string | null;
+                page?: number;
+                size?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaginatedResponse_PatientRead_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_patient_endpoint_api_v1_patients_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PatientCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PatientRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_patient_endpoint_api_v1_patients__patient_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                patient_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PatientDetailRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_patient_endpoint_api_v1_patients__patient_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                patient_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_patient_endpoint_api_v1_patients__patient_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                patient_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PatientUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PatientRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_categories_endpoint_api_v1_clinical_categories_get: {
+        parameters: {
+            query?: {
+                include_inactive?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClinicalCategoryRead"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_category_endpoint_api_v1_clinical_categories_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ClinicalCategoryCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClinicalCategoryRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_category_endpoint_api_v1_clinical_categories__category_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                category_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ClinicalCategoryUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClinicalCategoryRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_clinical_records_endpoint_api_v1_clinical_records_get: {
+        parameters: {
+            query?: {
+                project_id?: string | null;
+                patient_id?: string | null;
+                category_id?: string | null;
+                status?: string | null;
+                priority?: string | null;
+                q?: string | null;
+                page?: number;
+                size?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaginatedResponse_ClinicalRecordRead_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_clinical_record_endpoint_api_v1_clinical_records_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ClinicalRecordCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClinicalRecordRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_clinical_record_endpoint_api_v1_clinical_records__record_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                record_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClinicalRecordDetailRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_clinical_record_endpoint_api_v1_clinical_records__record_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                record_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_clinical_record_endpoint_api_v1_clinical_records__record_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                record_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ClinicalRecordUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClinicalRecordRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    generate_clinical_plan_endpoint_api_v1_clinical_records__record_id__generate_plan_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                record_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GeneratePlanRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClinicalRecordRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     list_volumes_endpoint_api_v1_volumes_get: {
         parameters: {
             query?: {
+                project_id?: string | null;
+                status?: string | null;
+                priority?: string | null;
+                q?: string | null;
                 page?: number;
                 size?: number;
             };
@@ -1596,6 +3302,7 @@ export interface operations {
     list_templates_endpoint_api_v1_templates_get: {
         parameters: {
             query?: {
+                include_inactive?: boolean;
                 page?: number;
                 size?: number;
             };
@@ -1658,6 +3365,41 @@ export interface operations {
             };
         };
     };
+    update_template_endpoint_api_v1_templates__template_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                template_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TemplateUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TemplateRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     list_template_versions_endpoint_api_v1_templates__template_key__versions_get: {
         parameters: {
             query?: never;
@@ -1692,7 +3434,9 @@ export interface operations {
     list_runs_endpoint_api_v1_runs_get: {
         parameters: {
             query?: {
+                project_id?: string | null;
                 volume_id?: string | null;
+                status?: string | null;
                 page?: number;
                 size?: number;
             };
@@ -1977,6 +3721,7 @@ export interface operations {
     list_evaluations_endpoint_api_v1_evaluations_get: {
         parameters: {
             query?: {
+                project_id?: string | null;
                 volume_id?: string | null;
                 page?: number;
                 size?: number;

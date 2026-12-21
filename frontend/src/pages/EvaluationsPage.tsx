@@ -13,6 +13,7 @@ import {
   type EvaluationRead,
 } from "../api/client";
 import { canWriteRole, useAuth } from "../features/auth/AuthContext";
+import { useProject } from "../features/projects/ProjectContext";
 import { getStatusMeta } from "../features/pipeline/types";
 import { NiiVueViewer } from "../features/viewer/NiiVueViewer";
 import { Badge } from "../components/ui/Badge";
@@ -40,6 +41,7 @@ function parseLabels(input: string): number[] | null {
 export function EvaluationsPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const { user } = useAuth();
+  const { selectedProjectId } = useProject();
   const canWrite = canWriteRole(user?.role);
   const queryClient = useQueryClient();
 
@@ -54,10 +56,16 @@ export function EvaluationsPage() {
   const [formError, setFormError] = useState<string | null>(null);
 
   const volumesQuery = useQuery({
-    queryKey: ["volumes-ready-list"],
+    queryKey: ["volumes-ready-list", selectedProjectId || "all"],
     queryFn: async () => {
       const { data, error } = await apiClient.GET("/api/v1/volumes", {
-        params: { query: { page: 1, size: 100 } },
+        params: {
+          query: {
+            project_id: selectedProjectId || undefined,
+            page: 1,
+            size: 100,
+          },
+        },
       });
       if (error || !data) throw new Error(extractErrorMessage(error, "加载病例列表失败"));
       return data.items.filter((v) => v.status === "READY");

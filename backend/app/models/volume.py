@@ -22,10 +22,24 @@ class Volume(Base):
             unique=True,
             postgresql_where=text("deleted_at IS NULL"),
         ),
+        Index("ix_volumes_project_id", "project_id"),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
     code: Mapped[str] = mapped_column(String(64), nullable=False)
+    project_id: Mapped[uuid.UUID | None] = mapped_column(
+        Uuid, ForeignKey("projects.id"), nullable=True
+    )
+    patient_id: Mapped[uuid.UUID | None] = mapped_column(
+        Uuid, ForeignKey("patients.id"), nullable=True
+    )
+    category_id: Mapped[uuid.UUID | None] = mapped_column(
+        Uuid, ForeignKey("clinical_categories.id"), nullable=True
+    )
+    anatomy_region: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    clinical_purpose: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    priority: Mapped[str] = mapped_column(String(16), nullable=False, default="NORMAL")
+    tags: Mapped[list[str] | None] = mapped_column(JSONB, nullable=True)
     modality: Mapped[str] = mapped_column(String(16), nullable=False, default="CT")
     source_format: Mapped[str] = mapped_column(String(16), nullable=False)  # DICOM | NRRD | NIFTI
     dataset_source: Mapped[str] = mapped_column(String(64), nullable=False, default="upload")

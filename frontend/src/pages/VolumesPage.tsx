@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import { apiClient, extractErrorMessage, uploadVolumeFile, type VolumeRead } from "../api/client";
 import { canWriteRole, useAuth } from "../features/auth/AuthContext";
+import { useProject } from "../features/projects/ProjectContext";
 import { Badge } from "../components/ui/Badge";
 import { Button } from "../components/ui/Button";
 import { Card } from "../components/ui/Card";
@@ -43,6 +44,7 @@ function StatusBadge({ status }: { status: string }) {
 
 export function VolumesPage() {
   const { user } = useAuth();
+  const { selectedProjectId } = useProject();
   const queryClient = useQueryClient();
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [uploadError, setUploadError] = useState<string | null>(null);
@@ -53,10 +55,16 @@ export function VolumesPage() {
   const canWrite = canWriteRole(user?.role);
 
   const { data, isLoading, error } = useQuery({
-    queryKey: ["volumes"],
+    queryKey: ["volumes", selectedProjectId || "all"],
     queryFn: async () => {
       const { data: resp, error: apiErr } = await apiClient.GET("/api/v1/volumes", {
-        params: { query: { page: 1, size: 50 } },
+        params: {
+          query: {
+            project_id: selectedProjectId || undefined,
+            page: 1,
+            size: 50,
+          },
+        },
       });
       if (apiErr || !resp) {
         throw new Error(extractErrorMessage(apiErr, "加载病例列表失败"));
@@ -70,7 +78,8 @@ export function VolumesPage() {
   });
 
   const uploadMutation = useMutation({
-    mutationFn: uploadVolumeFile,
+    mutationFn: (file: File) =>
+      uploadVolumeFile(file, { projectId: selectedProjectId || undefined }),
     onSuccess: () => {
       setUploadError(null);
       if (fileInputRef.current) fileInputRef.current.value = "";

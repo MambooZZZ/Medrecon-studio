@@ -31,6 +31,13 @@ class VolumeRead(BaseModel):
 
     id: uuid.UUID
     code: str
+    project_id: uuid.UUID | None = None
+    patient_id: uuid.UUID | None = None
+    category_id: uuid.UUID | None = None
+    anatomy_region: str | None = None
+    clinical_purpose: str | None = None
+    priority: str = "NORMAL"
+    tags: list[str] | None = None
     modality: str
     source_format: str
     dataset_source: str

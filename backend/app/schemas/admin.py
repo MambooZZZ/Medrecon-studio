@@ -15,11 +15,15 @@ class UserCreate(BaseModel):
     username: str = Field(min_length=2, max_length=64, pattern=r"^[a-zA-Z0-9._-]+$")
     password: str = Field(min_length=8, max_length=256)
     role: UserRole = "RESEARCHER"
+    display_name: str | None = Field(default=None, max_length=64)
+    department: str | None = Field(default=None, max_length=64)
     is_active: bool = True
 
 
 class UserUpdate(BaseModel):
     role: UserRole | None = None
+    display_name: str | None = Field(default=None, max_length=64)
+    department: str | None = Field(default=None, max_length=64)
     is_active: bool | None = None
 
 
