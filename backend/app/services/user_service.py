@@ -1,0 +1,144 @@
+"""Admin user management service (live-DB revocation and role updates)."""
+
+from __future__ import annotations
+
+import uuid
+
+from fastapi import status
+from sqlalchemy import func, select
+from sqlalchemy.orm import Session
+
+from app.core.errors import AppError
+from app.core.security import hash_password
+from app.models.user import User
+from app.schemas.admin import UserCreate, UserUpdate
+from app.schemas.auth import UserRead
+from app.services.audit_service import record_audit_log
+
+
+def list_users(
+    db: Session,
+    *,
+    q: str | None = None,
+    role: str | None = None,
+    is_active: bool | None = None,
+    page: int = 1,
+    size: int = 20,
+) -> tuple[list[UserRead], int]:
+    filters = []
+    if q and q.strip():
+        filters.append(User.username.ilike(f"%{q.strip()}%"))
+    if role:
+        filters.append(User.role == role)
+    if is_active is not None:
+        filters.append(User.is_active.is_(is_active))
+
+    count_stmt = select(func.count(User.id))
+    stmt = select(User)
+    if filters:
+        count_stmt = count_stmt.where(*filters)
+        stmt = stmt.where(*filters)
+
+    total = int(db.execute(count_stmt).scalar_one())
+    rows = (
+        db.execute(
+            stmt.order_by(User.created_at.desc())
+            .offset((page - 1) * size)
+            .limit(size)
+        )
+        .scalars()
+        .all()
+    )
+    return [UserRead.model_validate(u) for u in rows], total
+
+
+def create_user(
+    db: Session,
+    *,
+    payload: UserCreate,
+    current_user: User,
+    ip_address: str | None = None,
+) -> UserRead:
+    existing = db.execute(select(User).where(User.username == payload.username)).scalar_one_or_none()
+    if existing is not None:
+        raise AppError(
+            status_code=status.HTTP_409_CONFLICT,
+            code="USERNAME_EXISTS",
+            message=f"用户名 '{payload.username}' 已存在",
+        )
+
+    user = User(
+        id=uuid.uuid4(),
+        username=payload.username,
+        password_hash=hash_password(payload.password),
+        role=payload.role,
+        is_active=payload.is_active,
+    )
+    db.add(user)
+    record_audit_log(
+        db,
+        action="USER_CREATED",
+        resource_type="user",
+        user_id=current_user.id,
+        resource_id=str(user.id),
+        detail={"username": user.username, "role": user.role, "is_active": user.is_active},
+        ip_address=ip_address,
+    )
+    db.commit()
+    db.refresh(user)
+    return UserRead.model_validate(user)
+
+
+def update_user(
+    db: Session,
+    *,
+    target_user_id: uuid.UUID,
+    payload: UserUpdate,
+    current_user: User,
+    ip_address: str | None = None,
+) -> UserRead:
+    user = db.execute(select(User).where(User.id == target_user_id).with_for_update()).scalar_one_or_none()
+    if user is None:
+        raise AppError(
+            status_code=status.HTTP_404_NOT_FOUND,
+            code="USER_NOT_FOUND",
+            message="未找到指定的用户账号",
+        )
+
+    if user.id == current_user.id:
+        if payload.is_active is False:
+            raise AppError(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                code="CANNOT_MODIFY_SELF_PRIVILEGE",
+                message="不能停用当前登录的管理员自身账号",
+            )
+        if payload.role is not None and payload.role != "ADMIN":
+            raise AppError(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                code="CANNOT_MODIFY_SELF_PRIVILEGE",
+                message="不能降级当前登录的管理员自身角色",
+            )
+
+    changes: dict[str, object] = {}
+    if payload.role is not None and payload.role != user.role:
+        changes["role"] = {"from": user.role, "to": payload.role}
+        user.role = payload.role
+    if payload.is_active is not None and payload.is_active != user.is_active:
+        changes["is_active"] = {"from": user.is_active, "to": payload.is_active}
+        user.is_active = payload.is_active
+
+    if changes:
+        action = "USER_DISABLED" if payload.is_active is False else "USER_UPDATED"
+        record_audit_log(
+            db,
+            action=action,
+            resource_type="user",
+            user_id=current_user.id,
+            resource_id=str(user.id),
+            detail={"username": user.username, "changes": changes},
+            ip_address=ip_address,
+        )
+        db.commit()
+        db.refresh(user)
+
+    return UserRead.model_validate(user)

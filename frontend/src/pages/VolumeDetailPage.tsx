@@ -1,18 +1,29 @@
+import React, { useRef, useState } from "react";
 import { Link, useParams } from "react-router-dom";
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Activity,
   AlertCircle,
   AlertTriangle,
   ArrowLeft,
+  Download,
   Eye,
+  GitCompare,
   Loader2,
+  ShieldCheck,
+  Upload,
   Workflow,
 } from "lucide-react";
-import { apiClient, extractErrorMessage } from "../api/client";
+import {
+  apiClient,
+  downloadArtifactFile,
+  extractErrorMessage,
+  uploadGroundTruthFile,
+} from "../api/client";
 import { canWriteRole, useAuth } from "../features/auth/AuthContext";
 import { getStatusMeta } from "../features/pipeline/types";
 import { NiiVuePreview } from "../features/viewer/NiiVuePreview";
+import { NiiVueViewer } from "../features/viewer/NiiVueViewer";
 import { Badge } from "../components/ui/Badge";
 import { Button } from "../components/ui/Button";
 import { Card, CardHeader, CardTitle } from "../components/ui/Card";
@@ -22,6 +33,13 @@ export function VolumeDetailPage() {
   const { volumeId = "" } = useParams<{ volumeId: string }>();
   const { user } = useAuth();
   const canWrite = canWriteRole(user?.role);
+  const queryClient = useQueryClient();
+  const gtInputRef = useRef<HTMLInputElement | null>(null);
+
+  const [gtError, setGtError] = useState<string | null>(null);
+  const [gtSuccess, setGtSuccess] = useState<string | null>(null);
+  const [showGtOverlay, setShowGtOverlay] = useState<boolean>(true);
+  const [downloadingDeid, setDownloadingDeid] = useState<boolean>(false);
 
   const { data: volume, isLoading, error } = useQuery({
     queryKey: ["volume", volumeId],
@@ -53,6 +71,41 @@ export function VolumeDetailPage() {
       return data;
     },
   });
+
+  const gtMutation = useMutation({
+    mutationFn: async (file: File) => uploadGroundTruthFile(volumeId, file),
+    onSuccess: (art) => {
+      setGtError(null);
+      setGtSuccess(`参考掩码（GT）已绑定：${art.id.slice(0, 8)}`);
+      setShowGtOverlay(true);
+      if (gtInputRef.current) gtInputRef.current.value = "";
+      void queryClient.invalidateQueries({ queryKey: ["volume", volumeId] });
+    },
+    onError: (err) => {
+      setGtSuccess(null);
+      setGtError(err instanceof Error ? err.message : "参考掩码上传失败");
+      if (gtInputRef.current) gtInputRef.current.value = "";
+    },
+  });
+
+  const handleGtFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setGtError(null);
+    setGtSuccess(null);
+    gtMutation.mutate(file);
+  };
+
+  const handleDownloadDeidZip = async (artifactId: string, code: string) => {
+    setDownloadingDeid(true);
+    try {
+      await downloadArtifactFile(artifactId, `${code}_dicom_deid.zip`);
+    } catch (err) {
+      setGtError(err instanceof Error ? err.message : "脱敏 DICOM 下载失败");
+    } finally {
+      setDownloadingDeid(false);
+    }
+  };
 
   if (isLoading) {
     return (
@@ -88,12 +141,32 @@ export function VolumeDetailPage() {
         hu_min?: number;
         hu_max?: number;
         hu_valid?: boolean;
+        thick_slice_warning?: boolean;
       }
     | null
     | undefined;
 
+  const deid = (volume.deid_report ?? {}) as {
+    profile?: string;
+    primary_series_slice_count?: number;
+    skipped_series?: Array<{ index?: number; modality?: string; slice_count?: number; reason?: string }>;
+    date_shift_days?: number;
+    stripped_header_field_count?: number;
+    stripped_file_meta_tags?: string[];
+    private_tags_removed_total?: number;
+    uid_remapped_unique_count?: number;
+    warnings?: string[];
+  };
+
+  const gtArtifact = (volume.artifacts ?? []).find((a) => a.output_port === "gt") ?? null;
+  const gtMeta = (gtArtifact?.artifact_metadata ?? {}) as {
+    labels?: number[];
+    mask_volume_cm3?: number;
+    foreground_voxels?: number;
+  };
+
   return (
-    <div className="mx-auto max-w-[1380px] space-y-4 px-6 py-5">
+    <div className="mx-auto max-w-[1380px] space-y-4 px-6 py-5 pb-10">
       {/* Summary Header Card */}
       <Card className="p-4">
         <div className="flex flex-wrap items-center justify-between gap-4">
@@ -117,21 +190,35 @@ export function VolumeDetailPage() {
               dot
               pulse={volume.status === "INGESTING"}
             >
-              {volume.status}
+              {volume.status === "READY"
+                ? "已就绪"
+                : volume.status === "INGESTING"
+                ? "入库中"
+                : volume.status}
             </Badge>
             <span className="mono rounded-md bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-600">
               {volume.source_format}
             </span>
           </div>
 
-          {canWrite && volume.status === "READY" && (
-            <Link to={`/workbench?volumeId=${volume.id}`}>
-              <Button variant="primary" size="md">
-                <Workflow className="h-4 w-4" />
-                进入编排重建
-              </Button>
-            </Link>
-          )}
+          <div className="flex flex-wrap items-center gap-2">
+            {volume.status === "READY" && (
+              <Link to={`/evaluations?volumeId=${volume.id}`}>
+                <Button variant="secondary" size="sm">
+                  <GitCompare className="h-3.5 w-3.5" />
+                  量化对比
+                </Button>
+              </Link>
+            )}
+            {canWrite && volume.status === "READY" && (
+              <Link to={`/workbench?volumeId=${volume.id}`}>
+                <Button variant="primary" size="md">
+                  <Workflow className="h-4 w-4" />
+                  进入编排重建
+                </Button>
+              </Link>
+            )}
+          </div>
         </div>
 
         {meta && (
@@ -168,16 +255,169 @@ export function VolumeDetailPage() {
         </div>
       )}
 
+      {meta && meta.thick_slice_warning === true && (
+        <div className="flex items-start gap-2.5 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
+          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
+          <span>
+            <strong>厚层扫描提示：</strong>Z 轴物理间距大于 3.0 mm，三维表面重建可能出现阶梯伪影。
+          </span>
+        </div>
+      )}
+
+      {volume.status === "READY" && (
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+          {/* Ground Truth binding card */}
+          <Card>
+            <CardHeader className="px-4 py-3">
+              <div className="flex items-center gap-2">
+                <GitCompare className="h-4 w-4 text-emerald-600" />
+                <CardTitle>参考掩码（Ground Truth）</CardTitle>
+              </div>
+              {canWrite && (
+                <div>
+                  <input
+                    ref={gtInputRef}
+                    type="file"
+                    accept=".nrrd,.nii,.nii.gz"
+                    className="hidden"
+                    onChange={handleGtFileChange}
+                  />
+                  <Button
+                    variant="secondary"
+                    size="xs"
+                    loading={gtMutation.isPending}
+                    onClick={() => gtInputRef.current?.click()}
+                  >
+                    <Upload className="h-3.5 w-3.5" />
+                    {gtArtifact ? "替换 GT" : "上传 GT"}
+                  </Button>
+                </div>
+              )}
+            </CardHeader>
+            <div className="space-y-2.5 p-4 text-xs">
+              {gtError && (
+                <div className="flex items-center gap-2 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-rose-700">
+                  <AlertCircle className="h-3.5 w-3.5 shrink-0" />
+                  <span>{gtError}</span>
+                </div>
+              )}
+              {gtSuccess && (
+                <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-emerald-700">
+                  {gtSuccess}
+                </div>
+              )}
+              {gtArtifact ? (
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="space-y-1 text-slate-600">
+                    <div>
+                      已绑定标签：<strong className="mono text-slate-900">{gtMeta.labels?.join(", ") || "1"}</strong>
+                    </div>
+                    <div>
+                      物理体积：<strong className="mono text-slate-900">{gtMeta.mask_volume_cm3?.toFixed(2) ?? "—"} cm³</strong>{" "}
+                      <span className="text-slate-400">
+                        （{gtMeta.foreground_voxels?.toLocaleString() ?? "—"} 体素）
+                      </span>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <Button
+                      variant="ghost"
+                      size="xs"
+                      onClick={() => setShowGtOverlay((v) => !v)}
+                    >
+                      {showGtOverlay ? "隐藏叠图" : "叠加查看 GT"}
+                    </Button>
+                    <Link to={`/evaluations?volumeId=${volume.id}`}>
+                      <Button variant="primary" size="xs">
+                        去对比评测
+                      </Button>
+                    </Link>
+                  </div>
+                </div>
+              ) : (
+                <p className="m-0 text-slate-500">
+                  尚未绑定参考掩码（GT）。上传后将自动校验 RAS+ 包围盒重叠并保留离散多标签（如肺部 1/2）。
+                </p>
+              )}
+            </div>
+          </Card>
+
+          {/* De-identification report card */}
+          <Card>
+            <CardHeader className="px-4 py-3">
+              <div className="flex items-center gap-2">
+                <ShieldCheck className="h-4 w-4 text-sky-600" />
+                <CardTitle>脱敏质检报告（零明文 PHI）</CardTitle>
+              </div>
+              {volume.deid_dicom_artifact_id && (
+                <Button
+                  variant="secondary"
+                  size="xs"
+                  loading={downloadingDeid}
+                  onClick={() => void handleDownloadDeidZip(volume.deid_dicom_artifact_id!, volume.code)}
+                >
+                  <Download className="h-3.5 w-3.5" />
+                  下载脱敏 DICOM Zip
+                </Button>
+              )}
+            </CardHeader>
+            <div className="space-y-1.5 p-4 text-xs text-slate-600">
+              <div>
+                脱敏策略：<strong className="text-slate-900">{deid.profile ?? "头字段清理与 RAS+ 规范化"}</strong>
+              </div>
+              <div className="flex flex-wrap gap-x-4 gap-y-1">
+                <span>
+                  清理字段：<strong className="mono text-slate-900">{deid.stripped_header_field_count ?? 0}</strong> 项
+                </span>
+                {typeof deid.private_tags_removed_total === "number" && (
+                  <span>
+                    清除私有标签：<strong className="mono text-slate-900">{deid.private_tags_removed_total}</strong> 个
+                  </span>
+                )}
+                {typeof deid.date_shift_days === "number" && (
+                  <span>
+                    日期偏移：<strong className="mono text-slate-900">{deid.date_shift_days}</strong> 天
+                  </span>
+                )}
+                {typeof deid.uid_remapped_unique_count === "number" && (
+                  <span>
+                    重映射 UID：<strong className="mono text-slate-900">{deid.uid_remapped_unique_count}</strong> 个
+                  </span>
+                )}
+              </div>
+              {typeof deid.primary_series_slice_count === "number" && (
+                <div>
+                  主 CT 序列：<strong className="mono text-slate-900">{deid.primary_series_slice_count}</strong> 层
+                  {Array.isArray(deid.skipped_series) && deid.skipped_series.length > 0 && (
+                    <span className="ml-2 text-slate-500">
+                      （已忽略 {deid.skipped_series.length} 个辅助/非 CT 序列）
+                    </span>
+                  )}
+                </div>
+              )}
+            </div>
+          </Card>
+        </div>
+      )}
+
       {volume.status === "INGESTING" && (
         <Card className="flex items-center gap-3 p-6 text-sm text-slate-600">
           <Loader2 className="h-4 w-4 animate-spin text-sky-600" />
-          正在后台异步转换为 RAS+ 标准体数据并生成按轴降采样预览，页面每 2 秒自动刷新状态...
+          正在后台异步脱敏转换为 RAS+ 标准体数据并生成按轴降采样预览，页面每 2 秒自动刷新状态...
         </Card>
       )}
 
       {/* Dark diagnostic NiiVue viewport */}
       {volume.status === "READY" && volume.raw_artifact_id && (
-        <NiiVuePreview rawArtifactId={volume.raw_artifact_id} />
+        gtArtifact && showGtOverlay ? (
+          <NiiVueViewer
+            baseVolumeArtifactId={volume.raw_artifact_id}
+            maskArtifactId={gtArtifact.id}
+            height={520}
+          />
+        ) : (
+          <NiiVuePreview rawArtifactId={volume.raw_artifact_id} />
+        )
       )}
 
       {/* Associated Runs Table */}

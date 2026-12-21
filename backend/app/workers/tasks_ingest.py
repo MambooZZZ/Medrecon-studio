@@ -10,6 +10,7 @@ from medrecon_engine.core.exceptions import EngineError
 from medrecon_engine.deid import ingest_single_volume
 from sqlalchemy import select
 
+from app.core.config import get_settings
 from app.core.db import get_session_factory
 from app.core.logging import get_logger
 from app.core.storage import get_storage
@@ -27,6 +28,7 @@ def run_ingest_volume(
 ) -> None:
     """Core synchronous ingestion logic (invoked by Celery worker or integration tests)."""
     volume_id = uuid.UUID(volume_id_str)
+    settings = get_settings()
     storage = get_storage()
     session_factory = get_session_factory()
     work_dir: Path | None = None
@@ -34,12 +36,22 @@ def run_ingest_volume(
     try:
         src_path = storage.resolve_path(quarantine_file_key)
         work_dir = storage.make_temp_work_dir(prefix=f"ingest_{volume_id.hex[:8]}_")
-        result = ingest_single_volume(src_path, work_dir, preview_max_dim=256)
+        result = ingest_single_volume(
+            src_path,
+            work_dir,
+            preview_max_dim=256,
+            deid_salt=settings.deid_salt,
+        )
 
         raw_key = storage.put_file_atomic(result.raw_path, f"volumes/{volume_id}/raw.nii.gz")
         preview_key = storage.put_file_atomic(
             result.preview_path, f"volumes/{volume_id}/raw.preview.nii.gz"
         )
+        deid_zip_key: str | None = None
+        if result.deid_dicom_zip_path is not None and result.deid_dicom_zip_path.exists():
+            deid_zip_key = storage.put_file_atomic(
+                result.deid_dicom_zip_path, f"volumes/{volume_id}/dicom_deid.zip"
+            )
 
         with session_factory() as db:
             volume = db.execute(
@@ -76,6 +88,33 @@ def run_ingest_volume(
                     },
                 )
                 db.add(artifact)
+
+            if deid_zip_key is not None and result.deid_dicom_sha256 and result.deid_dicom_size_bytes is not None:
+                existing_zip = db.execute(
+                    select(Artifact).where(
+                        Artifact.volume_id == volume.id,
+                        Artifact.run_id.is_(None),
+                        Artifact.output_port == "deid_dicom",
+                    )
+                ).scalar_one_or_none()
+                if existing_zip is None:
+                    db.add(
+                        Artifact(
+                            volume_id=volume.id,
+                            run_id=None,
+                            source_node_execution_id=None,
+                            output_port="deid_dicom",
+                            artifact_type="DICOM_ZIP",
+                            storage_key=deid_zip_key,
+                            preview_storage_key=None,
+                            sha256=result.deid_dicom_sha256,
+                            size_bytes=result.deid_dicom_size_bytes,
+                            artifact_metadata={
+                                "slice_count": result.deid_report.get("primary_series_slice_count"),
+                                "profile": result.deid_report.get("profile"),
+                            },
+                        )
+                    )
 
             volume.source_format = result.source_format
             volume.spatial_meta = result.spatial_meta

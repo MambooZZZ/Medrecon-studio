@@ -1,0 +1,81 @@
+# DICOM PS3.15 Basic Application Level Confidentiality Profile rules for MedRecon Studio.
+# Keep all changes synchronized with docs/architecture.md §4.1 and AGENTS.md §6.
+
+profile: "DICOM PS3.15 Basic Confidentiality + HMAC-SHA256 UID/ID Remap"
+min_ct_slices: 10
+remove_private_tags: true
+
+# Explicit file_meta tags to delete (hex group, element)
+remove_file_meta_tags:
+  - [0x0002, 0x0016] # SourceApplicationEntityTitle
+  - [0x0002, 0x0100] # PrivateInformationCreatorUID
+  - [0x0002, 0x0102] # PrivateInformation
+
+# PatientName is replaced with a fixed token
+replace_fixed:
+  PatientName: "ANON"
+
+# Identifiers replaced with deterministic salted HMAC-SHA256 pseudonyms
+hmac_id_tags:
+  - PatientID
+  - AccessionNumber
+
+# Direct identifiers and free-text tags deleted completely
+remove_tags:
+  - PatientBirthDate
+  - PatientBirthTime
+  - PatientAddress
+  - PatientTelephoneNumbers
+  - PatientMotherBirthName
+  - OtherPatientIDs
+  - OtherPatientNames
+  - OtherPatientIDsSequence
+  - EthnicGroup
+  - Occupation
+  - AdditionalPatientHistory
+  - MedicalRecordLocator
+  - MilitaryRank
+  - BranchOfService
+  - PatientComments
+  - InstitutionName
+  - InstitutionAddress
+  - InstitutionalDepartmentName
+  - StationName
+  - DeviceSerialNumber
+  - ReferringPhysicianName
+  - ReferringPhysicianAddress
+  - ReferringPhysicianTelephoneNumbers
+  - PerformingPhysicianName
+  - PhysiciansOfRecord
+  - NameOfPhysiciansReadingStudy
+  - OperatorsName
+  - RequestingPhysician
+  - RequestedProcedureDescription
+  - StudyID
+  - StudyDescription
+  - SeriesDescription
+  - ProtocolName
+  - PerformedProcedureStepDescription
+  - ImageComments
+  - DerivationDescription
+  - RequestAttributesSequence
+  - ScheduledProcedureStepDescription
+
+# Date tags shifted backward by -(30 + (HMAC_int mod 335)) days (never zero)
+shift_date_tags:
+  - StudyDate
+  - SeriesDate
+  - AcquisitionDate
+  - ContentDate
+  - InstanceCreationDate
+
+# UID tags consistently remapped to 2.25.<128-bit HMAC integer>
+remap_uid_tags:
+  - StudyInstanceUID
+  - SeriesInstanceUID
+  - SOPInstanceUID
+  - FrameOfReferenceUID
+  - SynchronizationFrameOfReferenceUID
+  - ReferencedSOPInstanceUID
+  - ConcatenationUID
+  - MediaStorageSOPInstanceUID

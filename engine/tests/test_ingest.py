@@ -99,8 +99,8 @@ def test_ingest_int16_overflow_clamping(tmp_path: Path) -> None:
 
 
 def test_ingest_unsupported_extension_raises(tmp_path: Path) -> None:
-    bad = tmp_path / "archive.zip"
-    bad.write_bytes(b"PK\x03\x04")
+    bad = tmp_path / "notes.txt"
+    bad.write_bytes(b"plain text")
     with pytest.raises(EngineError) as exc_info:
         ingest_single_volume(bad, tmp_path / "out")
     assert exc_info.value.code == "UNSUPPORTED_FORMAT"

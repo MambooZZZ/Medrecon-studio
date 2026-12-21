@@ -18,7 +18,10 @@ from app.models.artifact import Artifact
 from app.models.user import User
 from app.models.volume import Volume
 from app.schemas.volume import ArtifactRead
-from app.services.audit_service import AUDITED_DOWNLOAD_ARTIFACT_TYPES, record_audit_log
+from app.services.audit_service import (
+    EXPORT_ACTION_BY_ARTIFACT_TYPE,
+    record_audit_log,
+)
 
 router = APIRouter(prefix="/artifacts", tags=["artifacts"])
 
@@ -99,10 +102,11 @@ def download_artifact_file(
     artifact = _get_accessible_artifact(db, artifact_id)
     path = _resolve_existing_file(storage, artifact.storage_key)
 
-    if artifact.artifact_type in AUDITED_DOWNLOAD_ARTIFACT_TYPES:
+    export_action = EXPORT_ACTION_BY_ARTIFACT_TYPE.get(artifact.artifact_type)
+    if export_action is not None:
         record_audit_log(
             db,
-            action="ARTIFACT_DOWNLOADED",
+            action=export_action,
             resource_type="artifact",
             user_id=current_user.id,
             resource_id=str(artifact.id),
@@ -118,5 +122,9 @@ def download_artifact_file(
         media_type = "application/json"
     elif path.name.endswith(".html"):
         media_type = "text/html; charset=utf-8"
+    elif path.name.endswith(".zip"):
+        media_type = "application/zip"
+    elif path.name.endswith(".png"):
+        media_type = "image/png"
 
     return FileResponse(path=path, media_type=media_type, filename=path.name)

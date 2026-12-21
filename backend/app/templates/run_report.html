@@ -1,0 +1,364 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>MedRecon Studio 三维重建质控报告 — {{ volume_code }}</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 24px;
+      font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei UI", "Segoe UI", sans-serif;
+      background: #f6f8fb;
+      color: #0f172a;
+      line-height: 1.55;
+      font-size: 13px;
+    }
+    .watermark {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 999;
+      opacity: 0.06;
+      background-repeat: repeat;
+      background-image: url("data:image/svg+xml;utf8,{{ watermark_svg_encoded }}");
+    }
+    .container {
+      position: relative;
+      z-index: 1;
+      max-width: 1024px;
+      margin: 0 auto;
+      background: #ffffff;
+      border: 1px solid #e2e8f0;
+      border-radius: 12px;
+      padding: 28px 32px;
+      box-shadow: 0 2px 10px rgba(15, 23, 42, 0.05);
+    }
+    .header {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      border-bottom: 2px solid #0284c7;
+      padding-bottom: 14px;
+      margin-bottom: 20px;
+      gap: 16px;
+    }
+    .brand {
+      font-size: 20px;
+      font-weight: 700;
+      color: #0369a1;
+      margin: 0;
+    }
+    .subtitle {
+      font-size: 12px;
+      color: #64748b;
+      margin: 4px 0 0;
+    }
+    .meta-right {
+      text-align: right;
+      font-size: 11px;
+      color: #475569;
+    }
+    .mono {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-variant-numeric: tabular-nums;
+    }
+    h2 {
+      font-size: 14px;
+      font-weight: 700;
+      color: #0f172a;
+      margin: 22px 0 10px;
+      padding-left: 10px;
+      border-left: 3px solid #0284c7;
+    }
+    .grid-2 {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 12px;
+    }
+    .grid-4 {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 10px;
+    }
+    .kpi {
+      background: #f8fafc;
+      border: 1px solid #e2e8f0;
+      border-radius: 8px;
+      padding: 10px 12px;
+    }
+    .kpi-label {
+      font-size: 11px;
+      color: #64748b;
+    }
+    .kpi-val {
+      font-size: 15px;
+      font-weight: 700;
+      color: #0f172a;
+      margin-top: 3px;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 12px;
+      margin-top: 6px;
+    }
+    th, td {
+      border: 1px solid #e2e8f0;
+      padding: 7px 10px;
+      text-align: left;
+      vertical-align: top;
+    }
+    th {
+      background: #f1f5f9;
+      color: #334155;
+      font-weight: 600;
+    }
+    .pill {
+      display: inline-block;
+      border-radius: 9999px;
+      padding: 1px 8px;
+      font-size: 11px;
+      font-weight: 600;
+    }
+    .pill-ok { background: #ecfdf5; color: #059669; }
+    .pill-warn { background: #fffbeb; color: #d97706; }
+    .pill-err { background: #fff1f2; color: #e11d48; }
+    .pill-info { background: #f0f9ff; color: #0284c7; }
+    .pill-muted { background: #f1f5f9; color: #64748b; }
+    .shot-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 14px;
+      margin-top: 8px;
+    }
+    .shot-card {
+      border: 1px solid #e2e8f0;
+      border-radius: 8px;
+      overflow: hidden;
+      background: #0b0f17;
+    }
+    .shot-card img {
+      display: block;
+      width: 100%;
+      height: auto;
+      max-height: 360px;
+      object-fit: contain;
+      background: #070a10;
+    }
+    .shot-caption {
+      background: #f8fafc;
+      color: #334155;
+      padding: 6px 10px;
+      font-size: 11px;
+      border-top: 1px solid #e2e8f0;
+    }
+    .warn-box {
+      background: #fffbeb;
+      border: 1px solid #fde68a;
+      color: #92400e;
+      border-radius: 8px;
+      padding: 8px 12px;
+      font-size: 12px;
+      margin-top: 8px;
+    }
+    pre.params {
+      margin: 0;
+      white-space: pre-wrap;
+      word-break: break-all;
+      font-size: 11px;
+      color: #334155;
+    }
+    .disclaimer {
+      margin-top: 24px;
+      padding: 12px 14px;
+      border-radius: 8px;
+      border: 1px solid #cbd5e1;
+      background: #f8fafc;
+      font-size: 11px;
+      color: #475569;
+    }
+    @media print {
+      body { padding: 0; background: #ffffff; }
+      .container { box-shadow: none; border: none; padding: 12px; max-width: none; }
+      .shot-card { break-inside: avoid; }
+      tr { break-inside: avoid; }
+    }
+  </style>
+</head>
+<body>
+  <div class="watermark" aria-hidden="true"></div>
+  <main class="container">
+    <header class="header">
+      <div>
+        <h1 class="brand">MedRecon Studio · 三维重建质控报告</h1>
+        <p class="subtitle">自包含离线交付版（全内联样式与 Base64 图像，支持断网查阅与打印 PDF）</p>
+      </div>
+      <div class="meta-right">
+        <div>病例编号：<strong class="mono">{{ volume_code }}</strong></div>
+        <div>运行标识：<strong class="mono">{{ run_id_short }}</strong>（{{ run_status_label }}）</div>
+        <div>导出人员：<strong>{{ exported_by }}</strong></div>
+        <div>生成时间：<span class="mono">{{ generated_at }}</span></div>
+      </div>
+    </header>
+
+    <h2>1. 病例与脱敏摘要</h2>
+    <div class="grid-4">
+      <div class="kpi">
+        <div class="kpi-label">数据格式 / 模态</div>
+        <div class="kpi-val mono">{{ source_format }} / {{ modality }}</div>
+      </div>
+      <div class="kpi">
+        <div class="kpi-label">空间坐标系</div>
+        <div class="kpi-val mono">{{ orientation_codes }} (mm)</div>
+      </div>
+      <div class="kpi">
+        <div class="kpi-label">体素尺寸</div>
+        <div class="kpi-val mono">{{ shape_text }}</div>
+      </div>
+      <div class="kpi">
+        <div class="kpi-label">物理间距 (mm)</div>
+        <div class="kpi-val mono">{{ spacing_text }}</div>
+      </div>
+    </div>
+    <table>
+      <tbody>
+        <tr>
+          <th style="width: 18%;">HU 范围</th>
+          <td class="mono" style="width: 32%;">{{ hu_range_text }}</td>
+          <th style="width: 18%;">HU 刻度校验</th>
+          <td>
+            {% if hu_valid %}
+              <span class="pill pill-ok">有效 HU 刻度</span>
+            {% else %}
+              <span class="pill pill-warn">疑似非真实 HU</span>
+            {% endif %}
+          </td>
+        </tr>
+        <tr>
+          <th>脱敏规则 / 状态</th>
+          <td>{{ deid_profile }}</td>
+          <th>已清理字段 / 私有标签</th>
+          <td class="mono">{{ stripped_count }} 项头字段{% if private_removed is not none %} / {{ private_removed }} 个私有标签{% endif %}</td>
+        </tr>
+        {% if date_shift_days is not none %}
+        <tr>
+          <th>临床日期偏移</th>
+          <td class="mono">{{ date_shift_days }} 天（向过去偏移）</td>
+          <th>忽略辅助序列</th>
+          <td class="mono">{{ skipped_series_count }} 个</td>
+        </tr>
+        {% endif %}
+      </tbody>
+    </table>
+    {% for w in deid_warnings %}
+      <div class="warn-box">提示：{{ w }}</div>
+    {% endfor %}
+
+    <h2>2. 重建几何计量指标</h2>
+    <div class="grid-4">
+      <div class="kpi">
+        <div class="kpi-label">掩码物理体积</div>
+        <div class="kpi-val mono">{{ geometry.mask_volume_text }}</div>
+      </div>
+      <div class="kpi">
+        <div class="kpi-label">抽稀前水密体积</div>
+        <div class="kpi-val mono">{{ geometry.pre_decimation_volume_text }}</div>
+      </div>
+      <div class="kpi">
+        <div class="kpi-label">网格表面积</div>
+        <div class="kpi-val mono">{{ geometry.surface_area_text }}</div>
+      </div>
+      <div class="kpi">
+        <div class="kpi-label">三角面数变化</div>
+        <div class="kpi-val mono">{{ geometry.faces_text }}</div>
+      </div>
+    </div>
+
+    <h2>3. 流水线 DAG 节点执行与参数快照</h2>
+    <div style="font-size: 12px; color: #475569; margin-bottom: 6px;">
+      缓存命中统计：<strong class="mono">{{ cache_hit_count }}/{{ nodes|length }}</strong>
+      {% if parent_run_id %} · 重跑来源 Run：<span class="mono">{{ parent_run_id }}</span>{% endif %}
+    </div>
+    <table>
+      <thead>
+        <tr>
+          <th style="width: 14%;">节点 ID</th>
+          <th style="width: 20%;">算子与版本</th>
+          <th style="width: 10%;">状态</th>
+          <th style="width: 13%;">耗时 / 缓存</th>
+          <th>冻结参数快照</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for n in nodes %}
+        <tr>
+          <td class="mono"><strong>{{ n.node_id }}</strong></td>
+          <td class="mono">{{ n.operator_id }}<br /><span style="color:#64748b;">v{{ n.operator_version }}</span></td>
+          <td>
+            <span class="pill {{ n.pill_class }}">{{ n.status_label }}</span>
+          </td>
+          <td class="mono">
+            {% if n.cache_hit %}
+              <span class="pill pill-info">缓存 0 ms</span>
+            {% else %}
+              {{ n.duration_text }}
+            {% endif %}
+          </td>
+          <td><pre class="params mono">{{ n.params_json }}</pre></td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+
+    {% if evaluations %}
+    <h2>4. 关联 3D 量化对比评测指标</h2>
+    <table>
+      <thead>
+        <tr>
+          <th>对比名称</th>
+          <th>类型</th>
+          <th>基线 / 候选</th>
+          <th>状态</th>
+          <th>核心指标摘要</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for ev in evaluations %}
+        <tr>
+          <td><strong>{{ ev.name }}</strong></td>
+          <td class="mono">{{ ev.type }}</td>
+          <td class="mono">{{ ev.pair_label }}</td>
+          <td><span class="pill {{ ev.pill_class }}">{{ ev.status_label }}</span></td>
+          <td class="mono">{{ ev.summary }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    {% endif %}
+
+    <h2>{{ "5" if evaluations else "4" }}. 阅片存档截图</h2>
+    {% if screenshots %}
+      <div class="shot-grid">
+        {% for s in screenshots %}
+        <figure class="shot-card" style="margin:0;">
+          <img src="data:image/png;base64,{{ s.b64 }}" alt="{{ s.caption }}" />
+          <figcaption class="shot-caption">
+            <strong>{{ s.caption }}</strong>
+            {% if s.view_mode %} · <span class="mono">{{ s.view_mode }}</span>{% endif %}
+            · <span class="mono">{{ s.created_at }}</span>
+          </figcaption>
+        </figure>
+        {% endfor %}
+      </div>
+    {% else %}
+      <p style="font-size:12px;color:#64748b;margin:4px 0;">本次运行尚未存档阅片截图。可在阅片器工具栏点击「一键截图存档」后再重新生成报告。</p>
+    {% endif %}
+
+    <footer class="disclaimer">
+      <strong>临床免责声明：</strong>{{ disclaimer }}
+    </footer>
+  </main>
+</body>
+</html>

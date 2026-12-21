@@ -13,10 +13,13 @@ datasets:
   - id: coronacases_001
     name: COVID-19-CT-Seg coronacases_001
     filename: coronacases_001.nii.gz
+    gt_filename: coronacases_001_lung_mask.nii.gz
     format: NIFTI
     modality: CT
     url: https://zenodo.org/records/3757476
     sha256: ""
+    gt_url: ""
+    gt_sha256: ""
     seed_default: false
     license: Non-commercial academic (CC BY 4.0 / Zenodo 3757476)
-    notes: Week 4 GT Dice benchmark candidate. Use raw coronacases_001~010 HU volumes and Lung_Mask (1=left, 2=right) only.
+    notes: Week 4 GT Dice benchmark candidate. Use raw coronacases_001~010 real HU volumes and Lung_Mask (1=left, 2=right) only.

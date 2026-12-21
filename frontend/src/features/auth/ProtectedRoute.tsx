@@ -25,6 +25,8 @@ export function ProtectedRoute({ children, allowedRoles }: ProtectedRouteProps) 
     return <Navigate to="/login" replace />;
   }
   if (allowedRoles && !allowedRoles.includes(user.role)) {
+    const roleHint = allowedRoles.join(" / ");
+    const isAdminOnly = allowedRoles.length === 1 && allowedRoles[0] === "ADMIN";
     return (
       <div className="mx-auto max-w-6xl px-6 py-16">
         <Card className="mx-auto max-w-lg p-10 text-center">
@@ -34,11 +36,13 @@ export function ProtectedRoute({ children, allowedRoles }: ProtectedRouteProps) 
           <div className="mono mb-2 inline-flex rounded-full bg-rose-50 px-2.5 py-0.5 text-[11px] font-semibold text-rose-700 ring-1 ring-inset ring-rose-600/20">
             403 · 无权访问
           </div>
-          <h2 className="m-0 text-xl font-bold text-slate-900">当前角色没有编排与写操作权限</h2>
+          <h2 className="m-0 text-xl font-bold text-slate-900">
+            {isAdminOnly ? "仅系统管理员可访问该页面" : "当前角色没有编排与写操作权限"}
+          </h2>
           <p className="mt-2.5 text-sm leading-relaxed text-slate-500">
             您当前以 <strong className="mono text-slate-800">{user.username}</strong>（角色：
             <span className="mono font-medium text-slate-700">{user.role}</span>）登录。
-            <strong className="text-slate-700">REVIEWER</strong> 仅拥有只读阅片与鉴权下载权限，不能访问 DAG 编排工作台或触发重建任务。
+            此页面仅向 <strong className="mono text-slate-700">{roleHint}</strong> 角色开放。
           </p>
           <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
             <Link to="/volumes">

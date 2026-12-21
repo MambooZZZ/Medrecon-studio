@@ -21,6 +21,7 @@ dependencies = [
 ingest = [
     "pynrrd>=1.0",
     "pydicom>=2.4",
+    "pyyaml>=6.0",
 ]
 dev = [
     "pytest>=8.0",
@@ -29,6 +30,9 @@ dev = [
 [tool.setuptools.packages.find]
 where = ["."]
 include = ["medrecon_engine*"]
+
+[tool.setuptools.package-data]
+medrecon_engine = ["deid/*.yaml"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

@@ -15,6 +15,7 @@ celery_app = Celery(
         "app.workers.tasks_orchestrate",
         "app.workers.tasks_ingest",
         "app.workers.tasks_compute",
+        "app.workers.tasks_eval",
     ],
 )
 

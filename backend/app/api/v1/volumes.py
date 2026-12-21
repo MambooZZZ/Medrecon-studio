@@ -12,8 +12,9 @@ from app.core.security import get_current_user, require_roles
 from app.core.storage import StorageBackend, get_storage
 from app.models.user import User
 from app.schemas.common import PaginatedResponse
-from app.schemas.volume import VolumeDetailRead, VolumeRead
+from app.schemas.volume import ArtifactRead, VolumeDetailRead, VolumeRead
 from app.services.volume_service import (
+    bind_ground_truth_mask,
     create_volume_from_upload,
     get_volume_detail,
     list_volumes,
@@ -59,6 +60,26 @@ def get_volume_endpoint(
     db: Session = Depends(get_db),
 ) -> VolumeDetailRead:
     return get_volume_detail(db, volume_id)
+
+
+@router.post("/{volume_id}/ground-truth", response_model=ArtifactRead, status_code=status.HTTP_201_CREATED)
+async def upload_ground_truth_endpoint(
+    volume_id: uuid.UUID,
+    request: Request,
+    file: UploadFile = File(...),
+    current_user: User = Depends(require_roles("ADMIN", "RESEARCHER")),
+    db: Session = Depends(get_db),
+    storage: StorageBackend = Depends(get_storage),
+) -> ArtifactRead:
+    ip = request.client.host if request.client else None
+    return await bind_ground_truth_mask(
+        db,
+        storage,
+        volume_id=volume_id,
+        file=file,
+        current_user=current_user,
+        ip_address=ip,
+    )
 
 
 @router.delete("/{volume_id}", status_code=status.HTTP_204_NO_CONTENT)

@@ -178,3 +178,32 @@
 - **变更内容**：正式纳入① 审阅单转派/移交、② 加急单 SLA 超时预警、③ 聊天 `@提及` 通知与 2 分钟内撤回、④ 导出报告防外泄水印、⑤ 活跃会话“退出所有设备”与管理员强制下线（`users.token_valid_after`）、⑥ CSV 批量导入用户与运维备份状态展示、⑦ 受鉴权内网直达链接/二维码；明确排除全局搜索 `Ctrl+K` 与病例时间线 Timeline。
 - **同步文档**：`docs/architecture.md`（v3.1 封版）、`docs/srs.md`（v2.1 封版）、`docs/api-contract.md`、`docs/ui-ux-design-spec.md`、`docs/test-plan.md`、`AGENTS.md`。
 - **测试证据**：文档阶段未改动业务源码，第 1~3 周基线零破坏。封版后不再扩充需求，按阶段 4a → 4b → 5a → 5b–6 稳步实施。
+
+## 2026-12-21 · 阶段 4a：v1.0-Core 核心闭环收尾（Tag: `week4a-core-complete`）
+
+- **任务**：严守 `0001_initial_schema.py` 零修改、不新建业务扩表迁移红线，复用现有 8 张核心表补齐 `v1.0-Core` 剩余 7 大交付闭环（PG 单源取消与重跑、产物血缘图、GT 绑定保护与 3D 量化对比评测、阅片截图与同步自包含离线 HTML 报告、单主序列 DICOM PS3.15 脱敏导出、管理员用户管理与全局审计导出台账、NiiVue 剖切面/着色器与数据集 GT 导入脚本）。
+- **提示词要点**：按封版基线先核对代码并输出计划确认 → 确认后实施 → 跑通 `engine`/`backend` 全量回归与 `TC-C01~TC-C06`、`gen:api`/`typecheck`/`build`、真实混合环境浏览器 E2E（0 控制台/WebGL 错误），提交并打标 `week4a-core-complete`。
+- **产出**：
+  - **引擎与脚本（`engine/` + `scripts/`）**：`evaluation/{__init__,metrics}.py`（3D Dice/IoU/体积差、跨网格 `resample_from_to(order=0, cval=0)` 对齐、双网格对比）、`deid/{rules.yaml,dicom_deid.py}`（Zip Slip/Bomb 防护、主 CT 序列提取、PS3.15 脱敏、`file_meta (0002,0003)` 同步与零明文 `deid_report`）、扩展 `deid/{ingest,__init__}.py`、`scripts/make_mock_phi_dicom.py`、更新 `datasets/manifest.yaml` & `scripts/seed_datasets.py`（支持 GT 掩码绑定）、`engine/tests/{test_evaluation,test_dicom_deid}.py` 并扩展 AST 分层卫生检查覆盖 `evaluation/`；
+  - **后端（`backend/`）**：`orchestrator.py` 修正 `CANCELLING` 下游 `SKIPPED` 传播；`run_service.py` 新增 `cancel_run`（严格先锁 `pipeline_runs` 再锁 `node_executions`）、`rerun_run`（`parent_run_id` 同快照缓存重跑）与 `get_run_lineage`；`volume_service.py` 开放 `.zip -> DICOM`、暴露 `gt_artifact_id`/`deid_dicom_artifact_id` 并实现 `bind_ground_truth_mask`（包围盒重叠校验 + `409 GT_IN_USE`）；新增 `workers/tasks_eval.py`、`services/{evaluation_service,screenshot_service,report_builder,user_service}.py`、`templates/run_report.html`、`schemas/{evaluation,admin}.py`、`api/v1/{evaluations,users,audit_logs}.py`；`artifacts.py` 与 `audit_service.py` 对齐 `EXPORT_STL` / `EXPORT_REPORT_HTML` / `EXPORT_DICOM_ZIP`；新增 `tests/test_phase4a_integration.py`；
+  - **前端（`frontend/`）**：`npm run gen:api` 同步最新 `schema.d.ts`；新增 `Modal`/`ConfirmDialog`、`/evaluations`（双色叠加 + 历史刷新恢复）、`/admin/users`、`/admin/audit`（含 `EXPORT_*` 快捷筛选）；增强 `NiiVueViewer` & `syncViewerLayers`（多标签离散配色 `I:[0..5]`、双掩码/双 STL 叠色、3D 剖切面、网格着色器切换、同帧 `drawScene()` PNG 截图）；增强 `RunDetailPage`（取消二次确认、`CANCELLING` 取消中态、一键重跑、血缘图、截图/离线报告归档）与 `VolumeDetailPage`（GT 上传/叠图与 `deid_report` + 脱敏 Zip 下载）。
+- **发现的问题**：
+  1. 首次运行引擎单测时，`pydicom` 警示测试脚本生成的 `SOPInstanceUID` 含前导零、`_hmac_anon_id` 生成的 17 位字符超出 VR `SH` 16 位上限；跨网格测试中粗/细网格未按体素中心对齐导致最近邻 Dice 为 `0.824`。
+  2. `test_tc_c03` 初次断言了别名字段 `metadata`，而 FastAPI JSON 序列化键名为 `artifact_metadata`。
+  3. 重建 Docker Worker 镜像时容器构建网络无法连接外部 PyPI 镜像（`Errno 111 Connection refused`）；经 `docker exec` 核实既有镜像已内置 `pydicom`/`yaml`/`nibabel`/`trimesh`/`celery`（`jinja2` 仅在宿主机 FastAPI 同步渲染报告使用）。
+- **修正**：
+  1. 去除模拟 `SOPInstanceUID` 前导零，将 `_hmac_anon_id` 缩短至 16 位以内，修正跨网格夹具中心对齐偏移。
+  2. 更新 `test_tc_c03` 断言为 `artifact_metadata`。
+  3. 在 `deploy/docker-compose.dev.yml` 为 `worker_default` / `worker_compute` 增加只读源码挂载与 `PYTHONPATH: /app/engine:/app/backend` 免重建热加载，重启宿主机 uvicorn 并重新执行 `npm run gen:api`。
+- **测试证据**：
+  - `pytest engine/tests -v`：`27 passed, 55 warnings`（含原 21 项 + 3D 评测 + DICOM 脱敏零明文 PHI + Zip Slip/Bomb + AST 卫生检查）。
+  - `pytest backend/tests -v`：`26 passed`（含原 20 项 + `TC-C01`~`TC-C06` 全绿）。
+  - `frontend`：`npm run gen:api && npm run typecheck && npm run build` 退出码 `0`。
+  - `git diff backend/alembic/versions/0001_initial_schema.py` 为空，未新增任何迁移脚本。
+  - 真实混合环境（Host FastAPI `:8000` + Vite `:5173` + Docker PG/Redis/双 Worker）浏览器 7 步端到端验收全部 PASS（`0` 控制台错误、`0` WebGL 错误）：
+    1. 上传 `mock_phi_ct.zip` 入库 `CT-F29D4D64-80A3`（`READY`），`deid_report` 显示主序列 `16` 层、忽略 `1` 个辅助序列、日期偏移 `-117` 天、清除私有标签 `32` 个、重映射 UID `19` 个，页面零明文 PHI，下载 `dicom_deid.zip` 成功；
+    2. 绑定 `mock_gt.nii.gz`（`5.63 cm³`，`704` 体素）并在 NiiVue 正常叠加；
+    3. 骨骼重建 `Run 1f955f12` 完成后点击「一键重跑」生成 `Run 70235e84`（`重跑自：1f955f12`，`缓存命中 9/9`），血缘图正确显示 `raw` 源与跨 Run 缓存根来源；
+    4. 3D 模式剖切面、着色器切换（`Outline → Phong`）、截图存档（`97.1 KB`）与离线 HTML 报告生成（`report_4362aa95.html`，`147,365 B`，含 `data:image/png;base64,` 内联图、全内联 `<style>`、零外链 URL、防外泄水印与免责声明）均验证通过；
+    5. `/evaluations` 对比 GT vs `bone_clean.mask`（`3D Dice: 0.8571`、`IoU: 0.7500`、`5.632 vs 4.224 cm³`），刷新页面历史可恢复并渲染双色叠图；回病例详情尝试替换已引用 GT 返回 `409 GT_IN_USE`；
+    6. `/admin/users` 新建并二次确认停用 `e2e_temp_rev`；`/admin/audit` 筛选 `EXPORT_*` 可见 `EXPORT_DICOM_ZIP`、`EXPORT_REPORT_HTML`、`EXPORT_STL`；`reviewer` 登录隐藏管理菜单，直访 `/admin/users` 正确渲染 `403 · 无权访问` 卡片。

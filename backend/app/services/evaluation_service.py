@@ -1,0 +1,227 @@
+"""Evaluation comparison service (creation, validation, listing, and detail enrichment)."""
+
+from __future__ import annotations
+
+import uuid
+
+from fastapi import status
+from sqlalchemy import func, select
+from sqlalchemy.orm import Session
+
+from app.core.errors import AppError
+from app.core.logging import get_logger
+from app.models.artifact import Artifact
+from app.models.evaluation import EvaluationComparison
+from app.models.pipeline import NodeExecution
+from app.models.user import User
+from app.models.volume import Volume
+from app.schemas.evaluation import (
+    EvaluationArtifactSummary,
+    EvaluationCreate,
+    EvaluationRead,
+)
+from app.services.audit_service import record_audit_log
+
+logger = get_logger(__name__)
+
+_SUPPORTED_EVAL_TYPES = frozenset({"MASK_LABEL", "MESH_STL"})
+
+
+def _build_artifact_summary(
+    art: Artifact | None,
+    node_key_map: dict[uuid.UUID, str],
+) -> EvaluationArtifactSummary | None:
+    if art is None:
+        return None
+    if art.run_id is None and art.output_port == "gt":
+        label = "参考掩码 (GT)"
+    elif art.source_node_execution_id and art.source_node_execution_id in node_key_map:
+        run_tag = str(art.run_id)[:8] if art.run_id else "vol"
+        label = f"Run {run_tag} · {node_key_map[art.source_node_execution_id]}.{art.output_port}"
+    else:
+        run_tag = str(art.run_id)[:8] if art.run_id else "vol"
+        label = f"{run_tag} · {art.output_port}"
+
+    return EvaluationArtifactSummary(
+        id=art.id,
+        volume_id=art.volume_id,
+        run_id=art.run_id,
+        output_port=art.output_port,
+        artifact_type=art.artifact_type,
+        size_bytes=art.size_bytes,
+        has_preview=bool(art.preview_storage_key),
+        label=label,
+    )
+
+
+def _enrich_evaluations(db: Session, rows: list[EvaluationComparison]) -> list[EvaluationRead]:
+    if not rows:
+        return []
+    art_ids = {r.baseline_artifact_id for r in rows} | {r.candidate_artifact_id for r in rows}
+    arts = list(db.execute(select(Artifact).where(Artifact.id.in_(art_ids))).scalars().all())
+    art_map = {a.id: a for a in arts}
+
+    node_exec_ids = {
+        a.source_node_execution_id for a in arts if a.source_node_execution_id is not None
+    }
+    node_key_map: dict[uuid.UUID, str] = {}
+    if node_exec_ids:
+        pairs = db.execute(
+            select(NodeExecution.id, NodeExecution.node_id).where(NodeExecution.id.in_(node_exec_ids))
+        ).all()
+        node_key_map = {nid: nkey for nid, nkey in pairs}
+
+    out: list[EvaluationRead] = []
+    for row in rows:
+        base = EvaluationRead.model_validate(row)
+        out.append(
+            base.model_copy(
+                update={
+                    "baseline_artifact": _build_artifact_summary(
+                        art_map.get(row.baseline_artifact_id), node_key_map
+                    ),
+                    "candidate_artifact": _build_artifact_summary(
+                        art_map.get(row.candidate_artifact_id), node_key_map
+                    ),
+                }
+            )
+        )
+    return out
+
+
+def create_evaluation(
+    db: Session,
+    *,
+    payload: EvaluationCreate,
+    current_user: User,
+    ip_address: str | None = None,
+) -> EvaluationRead:
+    volume = db.execute(
+        select(Volume).where(Volume.id == payload.volume_id, Volume.deleted_at.is_(None))
+    ).scalar_one_or_none()
+    if volume is None:
+        raise AppError(
+            status_code=status.HTTP_404_NOT_FOUND,
+            code="VOLUME_NOT_FOUND",
+            message="未找到指定的病例体数据",
+        )
+
+    base_art = db.get(Artifact, payload.baseline_artifact_id)
+    cand_art = db.get(Artifact, payload.candidate_artifact_id)
+    if base_art is None or cand_art is None:
+        raise AppError(
+            status_code=status.HTTP_404_NOT_FOUND,
+            code="ARTIFACT_NOT_FOUND",
+            message="指定的基线或候选产物不存在",
+        )
+
+    if (
+        base_art.volume_id != payload.volume_id
+        or cand_art.volume_id != payload.volume_id
+        or base_art.volume_id != cand_art.volume_id
+    ):
+        raise AppError(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            code="INVALID_EVALUATION_PAIR",
+            message="对比双方产物必须归属同一病例（volume_id）",
+        )
+    if base_art.artifact_type != cand_art.artifact_type:
+        raise AppError(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            code="INVALID_EVALUATION_PAIR",
+            message="对比双方产物类型必须一致（同为 MASK_LABEL 或同为 MESH_STL）",
+            detail={
+                "baseline_type": base_art.artifact_type,
+                "candidate_type": cand_art.artifact_type,
+            },
+        )
+    if base_art.artifact_type not in _SUPPORTED_EVAL_TYPES:
+        raise AppError(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            code="INVALID_EVALUATION_PAIR",
+            message=f"暂不支持对产物类型 {base_art.artifact_type} 进行量化对比",
+        )
+
+    params = {
+        "baseline_labels": payload.baseline_labels or None,
+        "candidate_labels": payload.candidate_labels or None,
+    }
+    comp = EvaluationComparison(
+        id=uuid.uuid4(),
+        volume_id=payload.volume_id,
+        name=payload.name.strip(),
+        baseline_artifact_id=base_art.id,
+        candidate_artifact_id=cand_art.id,
+        params=params,
+        status="QUEUED",
+        created_by=current_user.id,
+    )
+    db.add(comp)
+    record_audit_log(
+        db,
+        action="EVALUATION_CREATED",
+        resource_type="evaluation",
+        user_id=current_user.id,
+        resource_id=str(comp.id),
+        detail={
+            "volume_id": str(payload.volume_id),
+            "artifact_type": base_art.artifact_type,
+        },
+        ip_address=ip_address,
+    )
+    db.commit()
+    db.refresh(comp)
+
+    from app.workers.tasks_eval import run_evaluation_comparison
+
+    try:
+        run_evaluation_comparison.apply_async(
+            args=[str(comp.id)],
+            queue="q_compute",
+            task_id=f"eval-{comp.id}",
+        )
+    except Exception as exc:
+        logger.error("Failed to dispatch evaluation %s: %s", comp.id, type(exc).__name__)
+        comp.status = "FAILED"
+        comp.error_message = "异步计算队列暂不可用，对比任务投递失败"
+        db.commit()
+        db.refresh(comp)
+
+    return _enrich_evaluations(db, [comp])[0]
+
+
+def list_evaluations(
+    db: Session,
+    *,
+    volume_id: uuid.UUID | None = None,
+    page: int = 1,
+    size: int = 20,
+) -> tuple[list[EvaluationRead], int]:
+    stmt = select(EvaluationComparison)
+    count_stmt = select(func.count(EvaluationComparison.id))
+    if volume_id is not None:
+        stmt = stmt.where(EvaluationComparison.volume_id == volume_id)
+        count_stmt = count_stmt.where(EvaluationComparison.volume_id == volume_id)
+
+    total = int(db.execute(count_stmt).scalar_one())
+    rows = list(
+        db.execute(
+            stmt.order_by(EvaluationComparison.created_at.desc())
+            .offset((page - 1) * size)
+            .limit(size)
+        )
+        .scalars()
+        .all()
+    )
+    return _enrich_evaluations(db, rows), total
+
+
+def get_evaluation_detail(db: Session, evaluation_id: uuid.UUID) -> EvaluationRead:
+    comp = db.get(EvaluationComparison, evaluation_id)
+    if comp is None:
+        raise AppError(
+            status_code=status.HTTP_404_NOT_FOUND,
+            code="EVALUATION_NOT_FOUND",
+            message="未找到指定的对比评测记录",
+        )
+    return _enrich_evaluations(db, [comp])[0]

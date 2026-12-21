@@ -12,7 +12,15 @@ export type TemplateCreate = components["schemas"]["TemplateCreate"];
 export type RunRead = components["schemas"]["RunRead"];
 export type RunDetailRead = components["schemas"]["RunDetailRead"];
 export type RunCreate = components["schemas"]["RunCreate"];
+export type RunLineageRead = components["schemas"]["RunLineageRead"];
+export type LineageNodeRead = components["schemas"]["LineageNodeRead"];
+export type LineageEdgeRead = components["schemas"]["LineageEdgeRead"];
 export type NodeExecutionRead = components["schemas"]["NodeExecutionRead"];
+export type EvaluationRead = components["schemas"]["EvaluationRead"];
+export type EvaluationCreate = components["schemas"]["EvaluationCreate"];
+export type AuditLogRead = components["schemas"]["AuditLogRead"];
+export type UserCreate = components["schemas"]["UserCreate"];
+export type UserUpdate = components["schemas"]["UserUpdate"];
 export type PaginatedResponse_RunRead_ = components["schemas"]["PaginatedResponse_RunRead_"];
 export type PaginatedResponse_TemplateRead_ = components["schemas"]["PaginatedResponse_TemplateRead_"];
 
@@ -96,6 +104,16 @@ export async function downloadArtifactFile(artifactId: string, suggestedName: st
   }, 1000);
 }
 
+async function parseUploadError(resp: Response, fallbackPrefix: string): Promise<string> {
+  let payload: ApiErrorPayload = {};
+  try {
+    payload = (await resp.json()) as ApiErrorPayload;
+  } catch {
+    // ignore
+  }
+  return extractErrorMessage(payload, `${fallbackPrefix} (HTTP ${resp.status})`);
+}
+
 export async function uploadVolumeFile(file: File): Promise<VolumeRead> {
   const token = getAccessToken();
   const form = new FormData();
@@ -106,13 +124,43 @@ export async function uploadVolumeFile(file: File): Promise<VolumeRead> {
     body: form,
   });
   if (!resp.ok) {
-    let payload: ApiErrorPayload = {};
-    try {
-      payload = (await resp.json()) as ApiErrorPayload;
-    } catch {
-      // ignore
-    }
-    throw new Error(extractErrorMessage(payload, `上传失败 (HTTP ${resp.status})`));
+    throw new Error(await parseUploadError(resp, "上传失败"));
   }
   return (await resp.json()) as VolumeRead;
+}
+
+export async function uploadGroundTruthFile(volumeId: string, file: File): Promise<ArtifactRead> {
+  const token = getAccessToken();
+  const form = new FormData();
+  form.append("file", file);
+  const resp = await fetch(`/api/v1/volumes/${volumeId}/ground-truth`, {
+    method: "POST",
+    headers: token ? { Authorization: `Bearer ${token}` } : {},
+    body: form,
+  });
+  if (!resp.ok) {
+    throw new Error(await parseUploadError(resp, "参考掩码上传失败"));
+  }
+  return (await resp.json()) as ArtifactRead;
+}
+
+export async function uploadRunScreenshot(
+  runId: string,
+  pngBlob: Blob,
+  opts?: { caption?: string; viewMode?: string },
+): Promise<ArtifactRead> {
+  const token = getAccessToken();
+  const form = new FormData();
+  form.append("file", pngBlob, "screenshot.png");
+  if (opts?.caption) form.append("caption", opts.caption);
+  if (opts?.viewMode) form.append("view_mode", opts.viewMode);
+  const resp = await fetch(`/api/v1/runs/${runId}/screenshots`, {
+    method: "POST",
+    headers: token ? { Authorization: `Bearer ${token}` } : {},
+    body: form,
+  });
+  if (!resp.ok) {
+    throw new Error(await parseUploadError(resp, "截图存档失败"));
+  }
+  return (await resp.json()) as ArtifactRead;
 }

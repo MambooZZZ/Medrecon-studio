@@ -133,7 +133,7 @@ export function VolumesPage() {
         <div>
           <h1 className="m-0 text-xl font-bold tracking-tight text-slate-900">病例体数据中心</h1>
           <p className="mt-1 text-sm text-slate-500">
-            统一管理已入库 CT 序列，支持 NRRD / NIfTI 标准格式并自动重定向至 RAS+ 毫米坐标
+            统一管理已入库 CT 序列，支持 NRRD / NIfTI / DICOM Zip 自动脱敏并重定向至 RAS+ 毫米坐标
           </p>
         </div>
 
@@ -142,7 +142,7 @@ export function VolumesPage() {
             <input
               ref={fileInputRef}
               type="file"
-              accept=".nrrd,.nii,.nii.gz"
+              accept=".nrrd,.nii,.nii.gz,.zip"
               className="hidden"
               onChange={handleFileChange}
             />
@@ -153,7 +153,7 @@ export function VolumesPage() {
               onClick={() => fileInputRef.current?.click()}
             >
               <Upload className="h-4 w-4" />
-              {uploadMutation.isPending ? "正在上传..." : "上传 CT (.nrrd / .nii.gz)"}
+              {uploadMutation.isPending ? "正在上传..." : "上传 CT (.nrrd / .nii.gz / .zip)"}
             </Button>
           </div>
         )}

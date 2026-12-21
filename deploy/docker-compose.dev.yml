@@ -47,8 +47,11 @@ services:
       HOME: /tmp
       XDG_CACHE_HOME: /tmp/.cache
       TMPDIR: /data/.tmp
+      PYTHONPATH: /app/engine:/app/backend
     volumes:
       - ../data/storage:/data
+      - ../engine:/app/engine:ro
+      - ../backend:/app/backend:ro
     depends_on:
       postgres:
         condition: service_healthy
@@ -86,8 +89,11 @@ services:
       OPENBLAS_NUM_THREADS: "2"
       MKL_NUM_THREADS: "2"
       WATCHFILES_FORCE_POLLING: "true"
+      PYTHONPATH: /app/engine:/app/backend
     volumes:
       - ../data/storage:/data
+      - ../engine:/app/engine:ro
+      - ../backend:/app/backend:ro
     depends_on:
       postgres:
         condition: service_healthy

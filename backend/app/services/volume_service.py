@@ -5,12 +5,22 @@ from __future__ import annotations
 import hashlib
 import hmac
 import secrets
+import shutil
 import uuid
 from datetime import UTC, datetime
 from pathlib import Path
 
+import nibabel as nib
+import numpy as np
 from fastapi import UploadFile, status
-from sqlalchemy import func, select
+from medrecon_engine.core.exceptions import EmptyMaskError, EngineError
+from medrecon_engine.core.io import compute_sha256, save_nifti_deterministic, to_uint8_mask
+from medrecon_engine.core.metrics import compute_artifact_metrics
+from medrecon_engine.core.preview import compute_preview_grid, generate_preview_nifti
+from medrecon_engine.core.types import ArtifactType
+from medrecon_engine.deid import load_nifti_as_ras, load_nrrd_as_ras
+from medrecon_engine.evaluation import compute_mask_bbox_ras
+from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
@@ -18,6 +28,7 @@ from app.core.errors import AppError
 from app.core.logging import get_logger
 from app.core.storage import StorageBackend
 from app.models.artifact import Artifact
+from app.models.evaluation import EvaluationComparison
 from app.models.pipeline import PipelineRun
 from app.models.user import User
 from app.models.volume import Volume
@@ -27,6 +38,12 @@ from app.services.audit_service import record_audit_log
 logger = get_logger(__name__)
 
 _ALLOWED_EXTENSIONS: dict[str, str] = {
+    ".nrrd": "NRRD",
+    ".nii.gz": "NIFTI",
+    ".nii": "NIFTI",
+    ".zip": "DICOM",
+}
+_ALLOWED_GT_EXTENSIONS: dict[str, str] = {
     ".nrrd": "NRRD",
     ".nii.gz": "NIFTI",
     ".nii": "NIFTI",
@@ -45,7 +62,21 @@ def validate_upload_filename(filename: str | None) -> tuple[str, str]:
     raise AppError(
         status_code=status.HTTP_400_BAD_REQUEST,
         code="UNSUPPORTED_FORMAT",
-        message="当前仅支持上传 .nrrd、.nii 或 .nii.gz 文件（DICOM Zip 将在后续版本开放）",
+        message="仅支持上传 .nrrd、.nii、.nii.gz 或 DICOM .zip 文件",
+        detail={"filename": raw_name},
+    )
+
+
+def _validate_gt_filename(filename: str | None) -> tuple[str, str]:
+    raw_name = Path(filename or "").name.strip()
+    lower = raw_name.lower()
+    for ext, fmt in _ALLOWED_GT_EXTENSIONS.items():
+        if lower.endswith(ext):
+            return f"gt{ext}", fmt
+    raise AppError(
+        status_code=status.HTTP_400_BAD_REQUEST,
+        code="UNSUPPORTED_FORMAT",
+        message="参考掩码（GT）仅支持 .nrrd、.nii 或 .nii.gz 格式",
         detail={"filename": raw_name},
     )
 
@@ -61,9 +92,20 @@ def generate_volume_code(source_sha256: str, deid_salt: str, prefix: str = "CT")
     return f"{prefix}-{digest}-{suffix}"
 
 
-def _build_volume_read(volume: Volume, raw_artifact_id: uuid.UUID | None) -> VolumeRead:
+def _build_volume_read(
+    volume: Volume,
+    raw_artifact_id: uuid.UUID | None,
+    gt_artifact_id: uuid.UUID | None = None,
+    deid_dicom_artifact_id: uuid.UUID | None = None,
+) -> VolumeRead:
     data = VolumeRead.model_validate(volume)
-    return data.model_copy(update={"raw_artifact_id": raw_artifact_id})
+    return data.model_copy(
+        update={
+            "raw_artifact_id": raw_artifact_id,
+            "gt_artifact_id": gt_artifact_id,
+            "deid_dicom_artifact_id": deid_dicom_artifact_id,
+        }
+    )
 
 
 def list_volumes(db: Session, *, page: int, size: int) -> tuple[list[VolumeRead], int]:
@@ -86,15 +128,25 @@ def list_volumes(db: Session, *, page: int, size: int) -> tuple[list[VolumeRead]
         return [], int(total)
 
     volume_ids = [v.id for v in rows]
-    raw_artifacts = db.execute(
-        select(Artifact.volume_id, Artifact.id).where(
+    ingest_artifacts = db.execute(
+        select(Artifact.volume_id, Artifact.output_port, Artifact.id).where(
             Artifact.volume_id.in_(volume_ids),
             Artifact.run_id.is_(None),
-            Artifact.output_port == "raw",
+            Artifact.output_port.in_(("raw", "gt", "deid_dicom")),
         )
     ).all()
-    raw_map = {vid: aid for vid, aid in raw_artifacts}
-    return [_build_volume_read(v, raw_map.get(v.id)) for v in rows], int(total)
+    port_map: dict[tuple[uuid.UUID, str], uuid.UUID] = {
+        (vid, port): aid for vid, port, aid in ingest_artifacts
+    }
+    return [
+        _build_volume_read(
+            v,
+            port_map.get((v.id, "raw")),
+            port_map.get((v.id, "gt")),
+            port_map.get((v.id, "deid_dicom")),
+        )
+        for v in rows
+    ], int(total)
 
 
 def get_volume_detail(db: Session, volume_id: uuid.UUID) -> VolumeDetailRead:
@@ -118,7 +170,9 @@ def get_volume_detail(db: Session, volume_id: uuid.UUID) -> VolumeDetailRead:
         .all()
     )
     raw_artifact_id = next((a.id for a in artifacts if a.output_port == "raw"), None)
-    base = _build_volume_read(volume, raw_artifact_id)
+    gt_artifact_id = next((a.id for a in artifacts if a.output_port == "gt"), None)
+    deid_dicom_artifact_id = next((a.id for a in artifacts if a.output_port == "deid_dicom"), None)
+    base = _build_volume_read(volume, raw_artifact_id, gt_artifact_id, deid_dicom_artifact_id)
     return VolumeDetailRead(
         **base.model_dump(),
         artifacts=[ArtifactRead.model_validate(a) for a in artifacts],
@@ -269,3 +323,193 @@ def soft_delete_volume(
         ip_address=ip_address,
     )
     db.commit()
+
+
+def _bbox_overlaps_3d(
+    min_a: np.ndarray,
+    max_a: np.ndarray,
+    min_b: np.ndarray,
+    max_b: np.ndarray,
+) -> bool:
+    return bool(np.all(max_a >= min_b) and np.all(max_b >= min_a))
+
+
+async def bind_ground_truth_mask(
+    db: Session,
+    storage: StorageBackend,
+    *,
+    volume_id: uuid.UUID,
+    file: UploadFile,
+    current_user: User,
+    ip_address: str | None = None,
+) -> ArtifactRead:
+    """Validate and bind (or replace unreferenced) Ground Truth mask without polluting READY status."""
+    settings = get_settings()
+    safe_name, gt_format = _validate_gt_filename(file.filename)
+
+    volume = db.execute(
+        select(Volume).where(Volume.id == volume_id, Volume.deleted_at.is_(None))
+    ).scalar_one_or_none()
+    if volume is None:
+        await file.close()
+        raise AppError(
+            status_code=status.HTTP_404_NOT_FOUND,
+            code="VOLUME_NOT_FOUND",
+            message="未找到指定的病例体数据",
+        )
+    if volume.status != "READY":
+        await file.close()
+        raise AppError(
+            status_code=status.HTTP_409_CONFLICT,
+            code="VOLUME_NOT_READY",
+            message=f"病例当前状态为 {volume.status}，须为 READY 才可绑定参考掩码（GT）",
+        )
+
+    raw_meta = volume.spatial_meta or {}
+    raw_shape = raw_meta.get("shape")
+    raw_affine_list = raw_meta.get("affine_4x4")
+    if not (isinstance(raw_shape, list) and len(raw_shape) == 3 and isinstance(raw_affine_list, list)):
+        await file.close()
+        raise AppError(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            code="MISSING_SPATIAL_META",
+            message="病例缺少空间仿射元数据，无法校验参考掩码包围盒",
+        )
+
+    work_dir = storage.make_temp_work_dir(prefix=f"gt_{volume_id.hex[:8]}_")
+    src_path = work_dir / safe_name
+    try:
+        total_bytes = 0
+        with src_path.open("wb") as out_f:
+            while True:
+                chunk = await file.read(settings.upload_chunk_bytes)
+                if not chunk:
+                    break
+                total_bytes += len(chunk)
+                if total_bytes > settings.max_upload_bytes:
+                    raise AppError(
+                        status_code=status.HTTP_413_CONTENT_TOO_LARGE,
+                        code="VOLUME_TOO_LARGE",
+                        message="参考掩码文件超过大小限制",
+                    )
+                out_f.write(chunk)
+        if total_bytes == 0:
+            raise AppError(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                code="EMPTY_FILE",
+                message="参考掩码文件为空",
+            )
+
+        # Load & canonicalize to RAS+ uint8 while preserving discrete multi-labels (e.g. 1=left, 2=right)
+        try:
+            if gt_format == "NRRD":
+                ras_data, ras_affine, _space, _stripped = load_nrrd_as_ras(src_path)
+            else:
+                ras_data, ras_affine, _space, _stripped = load_nifti_as_ras(src_path)
+        except EngineError:
+            raise
+
+        gt_mask = to_uint8_mask(ras_data)
+        if int(np.count_nonzero(gt_mask)) == 0:
+            raise EmptyMaskError(message="参考掩码前景为空，请检查上传的标签文件")
+
+        raw_affine = np.asarray(raw_affine_list, dtype=np.float64)
+        raw_shape_t = (int(raw_shape[0]), int(raw_shape[1]), int(raw_shape[2]))
+        raw_min, raw_max = compute_mask_bbox_ras(raw_shape_t, raw_affine)
+        gt_min, gt_max = compute_mask_bbox_ras(gt_mask.shape, ras_affine, mask=gt_mask)
+        if not _bbox_overlaps_3d(raw_min, raw_max, gt_min, gt_max):
+            raise AppError(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                code="GT_BBOX_NO_OVERLAP",
+                message="参考掩码与病例原始 CT 的 RAS+ 物理包围盒不重叠，请确认病例匹配",
+                detail={
+                    "volume_bbox_mm": [raw_min.round(2).tolist(), raw_max.round(2).tolist()],
+                    "gt_bbox_mm": [gt_min.round(2).tolist(), gt_max.round(2).tolist()],
+                },
+            )
+
+        gt_local = work_dir / "gt.nii.gz"
+        save_nifti_deterministic(gt_mask, ras_affine, gt_local, dtype=np.uint8)
+        preview_grid = compute_preview_grid(raw_shape_t, raw_affine, max_dim=256)
+        gt_preview_local = work_dir / "gt.preview.nii.gz"
+        generate_preview_nifti(
+            gt_local,
+            gt_preview_local,
+            target_grid=preview_grid,
+            is_mask=True,
+            max_dim=256,
+        )
+        gt_sha = compute_sha256(gt_local)
+        gt_size = gt_local.stat().st_size
+        gt_metrics = compute_artifact_metrics(ArtifactType.MASK_LABEL, gt_local)
+        gt_metrics["source_format"] = gt_format
+        gt_metrics["orientation_codes"] = "".join(nib.aff2axcodes(ras_affine))
+
+        # Check GT_IN_USE inside FOR UPDATE lock on Volume before mutating DB or storing files.
+        new_art_id = uuid.uuid4()
+        db.execute(select(Volume).where(Volume.id == volume_id).with_for_update())
+        existing_gt = db.execute(
+            select(Artifact)
+            .where(
+                Artifact.volume_id == volume_id,
+                Artifact.run_id.is_(None),
+                Artifact.output_port == "gt",
+            )
+            .with_for_update()
+        ).scalar_one_or_none()
+
+        if existing_gt is not None:
+            ref_count = int(
+                db.execute(
+                    select(func.count(EvaluationComparison.id)).where(
+                        or_(
+                            EvaluationComparison.baseline_artifact_id == existing_gt.id,
+                            EvaluationComparison.candidate_artifact_id == existing_gt.id,
+                        )
+                    )
+                ).scalar_one()
+            )
+            if ref_count > 0:
+                raise AppError(
+                    status_code=status.HTTP_409_CONFLICT,
+                    code="GT_IN_USE",
+                    message="当前参考掩码（GT）已被历史对比评测引用，禁止覆盖替换",
+                    detail={"evaluation_count": ref_count, "gt_artifact_id": str(existing_gt.id)},
+                )
+            db.delete(existing_gt)
+            db.flush()
+
+        gt_key = storage.put_file_atomic(gt_local, f"volumes/{volume_id}/gt_{new_art_id.hex[:8]}.nii.gz")
+        gt_prev_key = storage.put_file_atomic(
+            gt_preview_local, f"volumes/{volume_id}/gt_{new_art_id.hex[:8]}.preview.nii.gz"
+        )
+        new_art = Artifact(
+            id=new_art_id,
+            volume_id=volume_id,
+            run_id=None,
+            source_node_execution_id=None,
+            output_port="gt",
+            artifact_type="MASK_LABEL",
+            storage_key=gt_key,
+            preview_storage_key=gt_prev_key,
+            sha256=gt_sha,
+            size_bytes=gt_size,
+            artifact_metadata=gt_metrics,
+        )
+        db.add(new_art)
+        record_audit_log(
+            db,
+            action="VOLUME_GT_BOUND",
+            resource_type="volume",
+            user_id=current_user.id,
+            resource_id=str(volume_id),
+            detail={"gt_artifact_id": str(new_art_id), "labels": gt_metrics.get("labels", [])},
+            ip_address=ip_address,
+        )
+        db.commit()
+        db.refresh(new_art)
+        return ArtifactRead.model_validate(new_art)
+    finally:
+        await file.close()
+        if work_dir.exists():
+            shutil.rmtree(work_dir, ignore_errors=True)

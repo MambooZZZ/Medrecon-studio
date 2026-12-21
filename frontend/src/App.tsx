@@ -1,9 +1,20 @@
 import { BrowserRouter, Link, Navigate, NavLink, Route, Routes } from "react-router-dom";
-import { Activity, Database, LogOut, Workflow } from "lucide-react";
+import {
+  Activity,
+  Database,
+  FileSearch,
+  GitCompare,
+  LogOut,
+  Users,
+  Workflow,
+} from "lucide-react";
 import { AuthProvider, canWriteRole, useAuth } from "./features/auth/AuthContext";
 import { ProtectedRoute } from "./features/auth/ProtectedRoute";
 import { Badge } from "./components/ui/Badge";
 import { Button } from "./components/ui/Button";
+import { AdminAuditPage } from "./pages/AdminAuditPage";
+import { AdminUsersPage } from "./pages/AdminUsersPage";
+import { EvaluationsPage } from "./pages/EvaluationsPage";
 import { LoginPage } from "./pages/LoginPage";
 import { RunDetailPage } from "./pages/RunDetailPage";
 import { RunsPage } from "./pages/RunsPage";
@@ -59,6 +70,22 @@ function AppShell({ children }: { children: React.ReactNode }) {
                   <Workflow className="h-3.5 w-3.5" />
                   编排工作台
                 </NavLink>
+              )}
+              <NavLink to="/evaluations" className={navLinkClass}>
+                <GitCompare className="h-3.5 w-3.5" />
+                对比
+              </NavLink>
+              {user.role === "ADMIN" && (
+                <>
+                  <NavLink to="/admin/users" className={navLinkClass}>
+                    <Users className="h-3.5 w-3.5" />
+                    用户
+                  </NavLink>
+                  <NavLink to="/admin/audit" className={navLinkClass}>
+                    <FileSearch className="h-3.5 w-3.5" />
+                    审计
+                  </NavLink>
+                </>
               )}
             </nav>
           )}
@@ -140,6 +167,36 @@ export function App() {
               <ProtectedRoute>
                 <AppShell>
                   <RunDetailPage />
+                </AppShell>
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/evaluations"
+            element={
+              <ProtectedRoute>
+                <AppShell>
+                  <EvaluationsPage />
+                </AppShell>
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/admin/users"
+            element={
+              <ProtectedRoute allowedRoles={["ADMIN"]}>
+                <AppShell>
+                  <AdminUsersPage />
+                </AppShell>
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/admin/audit"
+            element={
+              <ProtectedRoute allowedRoles={["ADMIN"]}>
+                <AppShell>
+                  <AdminAuditPage />
                 </AppShell>
               </ProtectedRoute>
             }

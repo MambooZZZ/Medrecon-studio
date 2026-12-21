@@ -60,7 +60,7 @@ def test_upload_unsupported_format_and_size_limit(
     bad = client.post(
         "/api/v1/volumes",
         headers=headers,
-        files={"file": ("dicom.zip", b"PK\x03\x04", "application/zip")},
+        files={"file": ("notes.txt", b"plain text", "text/plain")},
     )
     assert bad.status_code == 400
     assert bad.json()["code"] == "UNSUPPORTED_FORMAT"

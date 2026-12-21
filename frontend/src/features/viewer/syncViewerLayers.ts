@@ -4,10 +4,13 @@ import { fetchArtifactBlob } from "../../api/client";
 export interface ViewerLayerIds {
   baseVolumeArtifactId: string | null;
   maskArtifactId: string | null;
+  secondaryMaskArtifactId?: string | null;
   meshArtifactId: string | null;
+  secondaryMeshArtifactId?: string | null;
 }
 
 export type MaskColorKey = "red" | "green" | "cyan";
+export type MeshShaderKey = "Phong" | "Matte" | "Outline" | "Edge" | "Toon" | "Flat";
 
 export interface DiscreteLabelColormap {
   R: number[];
@@ -18,6 +21,7 @@ export interface DiscreteLabelColormap {
   labels: string[];
 }
 
+// Multi-label discrete colormaps (I: [0..5]) so both binary masks and multi-label GT (e.g. left/right lung {1,2}) render clearly.
 export const MASK_COLOR_PRESETS: Record<
   MaskColorKey,
   { label: string; swatch: string; cmap: DiscreteLabelColormap }
@@ -26,50 +30,62 @@ export const MASK_COLOR_PRESETS: Record<
     label: "红膜",
     swatch: "#ef4444",
     cmap: {
-      R: [0, 239],
-      G: [0, 68],
-      B: [0, 68],
-      A: [0, 255],
-      I: [0, 1],
-      labels: ["背景", "前景掩码"],
+      R: [0, 239, 251, 249, 244, 236],
+      G: [0, 68, 113, 115, 63, 72],
+      B: [0, 68, 133, 22, 94, 153],
+      A: [0, 255, 255, 255, 255, 255],
+      I: [0, 1, 2, 3, 4, 5],
+      labels: ["背景", "标签 1", "标签 2", "标签 3", "标签 4", "标签 5"],
     },
   },
   green: {
     label: "翠绿",
     swatch: "#22c55e",
     cmap: {
-      R: [0, 34],
-      G: [0, 197],
-      B: [0, 94],
-      A: [0, 255],
-      I: [0, 1],
-      labels: ["背景", "前景掩码"],
+      R: [0, 34, 16, 132, 20, 52],
+      G: [0, 197, 185, 204, 184, 211],
+      B: [0, 94, 129, 22, 166, 153],
+      A: [0, 255, 255, 255, 255, 255],
+      I: [0, 1, 2, 3, 4, 5],
+      labels: ["背景", "标签 1", "标签 2", "标签 3", "标签 4", "标签 5"],
     },
   },
   cyan: {
     label: "天蓝",
     swatch: "#38bdf8",
     cmap: {
-      R: [0, 56],
-      G: [0, 189],
-      B: [0, 248],
-      A: [0, 255],
-      I: [0, 1],
-      labels: ["背景", "前景掩码"],
+      R: [0, 56, 96, 129, 167, 34],
+      G: [0, 189, 165, 140, 139, 211],
+      B: [0, 248, 250, 248, 250, 238],
+      A: [0, 255, 255, 255, 255, 255],
+      I: [0, 1, 2, 3, 4, 5],
+      labels: ["背景", "标签 1", "标签 2", "标签 3", "标签 4", "标签 5"],
     },
   },
 };
+
+export const MESH_SHADER_OPTIONS: Array<{ key: MeshShaderKey; label: string }> = [
+  { key: "Phong", label: "Phong 高光" },
+  { key: "Matte", label: "哑光" },
+  { key: "Outline", label: "轮廓线" },
+  { key: "Edge", label: "边缘增强" },
+  { key: "Toon", label: "分层" },
+  { key: "Flat", label: "平面" },
+];
 
 export interface SyncViewerOptions {
   calMin?: number;
   calMax?: number;
   maskColor: MaskColorKey;
+  secondaryMaskColor?: MaskColorKey;
   maskOpacity: number;
   meshRgba255?: [number, number, number, number];
+  secondaryMeshRgba255?: [number, number, number, number];
+  meshShader?: MeshShaderKey;
 }
 
 // Small bounded in-memory Blob cache keyed by `${artifactId}:${kind}`.
-const MAX_BLOB_CACHE_ENTRIES = 12;
+const MAX_BLOB_CACHE_ENTRIES = 16;
 const blobCache = new Map<string, Blob>();
 
 async function getCachedArtifactBlob(
@@ -79,7 +95,6 @@ async function getCachedArtifactBlob(
   const key = `${artifactId}:${kind}`;
   const cached = blobCache.get(key);
   if (cached) {
-    // Refresh insertion order (LRU-like).
     blobCache.delete(key);
     blobCache.set(key, cached);
     return cached;
@@ -98,10 +113,20 @@ export function applyMaskColormap(nv: Niivue, colorKey: MaskColorKey, opacity: n
   const maskVol = nv.volumes[1];
   if (!maskVol) return;
   const preset = MASK_COLOR_PRESETS[colorKey] ?? MASK_COLOR_PRESETS.red;
-  // NiiVue 0.46: MUST call setColormapLabel on the volume object itself (never nv.setColormapLabel(1, ...)).
+  // NiiVue 0.46: MUST call setColormapLabel on the volume object itself.
   maskVol.setColormapLabel(preset.cmap);
   nv.setOpacity(1, opacity);
   nv.updateGLVolume();
+}
+
+export function applyMeshShaderAll(nv: Niivue, shaderKey: MeshShaderKey): void {
+  if (!nv.meshes || nv.meshes.length === 0) return;
+  const idx = nv.meshShaderNameToNumber(shaderKey);
+  if (idx === undefined) return;
+  for (let i = 0; i < nv.meshes.length; i++) {
+    nv.setMeshShader(i, idx);
+  }
+  nv.drawScene();
 }
 
 export async function syncViewerLayers(
@@ -110,7 +135,13 @@ export async function syncViewerLayers(
   opts: SyncViewerOptions,
   isStale: () => boolean,
 ): Promise<void> {
-  const { baseVolumeArtifactId, maskArtifactId, meshArtifactId } = layers;
+  const {
+    baseVolumeArtifactId,
+    maskArtifactId,
+    secondaryMaskArtifactId = null,
+    meshArtifactId,
+    secondaryMeshArtifactId = null,
+  } = layers;
 
   // Fetch all required blobs before touching the GL scene.
   const baseBlob = baseVolumeArtifactId
@@ -124,8 +155,19 @@ export async function syncViewerLayers(
       : null;
   if (isStale()) return;
 
+  const secondMaskBlob =
+    baseVolumeArtifactId && secondaryMaskArtifactId
+      ? await getCachedArtifactBlob(secondaryMaskArtifactId, "preview")
+      : null;
+  if (isStale()) return;
+
   const meshBlob = meshArtifactId
     ? await getCachedArtifactBlob(meshArtifactId, "file")
+    : null;
+  if (isStale()) return;
+
+  const secondMeshBlob = secondaryMeshArtifactId
+    ? await getCachedArtifactBlob(secondaryMeshArtifactId, "file")
     : null;
   if (isStale()) return;
 
@@ -137,7 +179,9 @@ export async function syncViewerLayers(
   };
 
   try {
-    const preset = MASK_COLOR_PRESETS[opts.maskColor] ?? MASK_COLOR_PRESETS.red;
+    const primaryPreset = MASK_COLOR_PRESETS[opts.maskColor] ?? MASK_COLOR_PRESETS.red;
+    const secondaryPreset =
+      MASK_COLOR_PRESETS[opts.secondaryMaskColor ?? "green"] ?? MASK_COLOR_PRESETS.green;
 
     if (baseBlob) {
       const volItems: Array<Record<string, unknown>> = [
@@ -146,8 +190,16 @@ export async function syncViewerLayers(
       if (maskBlob) {
         volItems.push({
           url: trackUrl(maskBlob),
-          name: "mask.nii.gz",
-          colormapLabel: preset.cmap,
+          name: "mask_primary.nii.gz",
+          colormapLabel: primaryPreset.cmap,
+          opacity: opts.maskOpacity,
+        });
+      }
+      if (secondMaskBlob) {
+        volItems.push({
+          url: trackUrl(secondMaskBlob),
+          name: "mask_secondary.nii.gz",
+          colormapLabel: secondaryPreset.cmap,
           opacity: opts.maskOpacity,
         });
       }
@@ -166,8 +218,15 @@ export async function syncViewerLayers(
       }
 
       if (maskBlob && nv.volumes[1]) {
-        nv.volumes[1].setColormapLabel(preset.cmap);
+        nv.volumes[1].setColormapLabel(primaryPreset.cmap);
         nv.setOpacity(1, opts.maskOpacity);
+      }
+      if (secondMaskBlob) {
+        const idx = maskBlob ? 2 : 1;
+        if (nv.volumes[idx]) {
+          nv.volumes[idx].setColormapLabel(secondaryPreset.cmap);
+          nv.setOpacity(idx, opts.maskOpacity);
+        }
       }
 
       nv.updateGLVolume();
@@ -177,18 +236,27 @@ export async function syncViewerLayers(
     }
 
     // Explicitly clear meshes when no meshArtifactId is selected (AGENTS.md §5).
+    const meshItems: Array<Record<string, unknown>> = [];
     if (meshBlob) {
-      await nv.loadMeshes([
-        {
-          url: trackUrl(meshBlob),
-          name: "model.stl",
-          rgba255: opts.meshRgba255 ?? [245, 222, 179, 255],
-        } as unknown as Parameters<Niivue["loadMeshes"]>[0][number],
-      ]);
-    } else {
-      await nv.loadMeshes([]);
+      meshItems.push({
+        url: trackUrl(meshBlob),
+        name: "model_primary.stl",
+        rgba255: opts.meshRgba255 ?? [245, 222, 179, 255],
+      });
     }
+    if (secondMeshBlob) {
+      meshItems.push({
+        url: trackUrl(secondMeshBlob),
+        name: "model_secondary.stl",
+        rgba255: opts.secondaryMeshRgba255 ?? [56, 189, 248, 190],
+      });
+    }
+    await nv.loadMeshes(meshItems as unknown as Parameters<Niivue["loadMeshes"]>[0]);
     if (isStale()) return;
+
+    if (opts.meshShader && meshItems.length > 0) {
+      applyMeshShaderAll(nv, opts.meshShader);
+    }
 
     // Re-affirm hard medical rendering rules (AGENTS.md §5 / ADR-002).
     nv.setInterpolation(false);

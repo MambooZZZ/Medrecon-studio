@@ -92,3 +92,35 @@ class RunDetailRead(RunRead):
     nodes: list[NodeExecutionRead] = Field(default_factory=list)
     # Run-level artifacts not tied to a single node execution (screenshots / reports).
     run_artifacts: list[ArtifactRead] = Field(default_factory=list)
+
+
+class LineageNodeRead(BaseModel):
+    id: str
+    kind: str  # volume_raw | operator_node | artifact | run_artifact
+    label: str
+    status: str | None = None
+    operator_id: str | None = None
+    artifact_id: uuid.UUID | None = None
+    artifact_type: str | None = None
+    output_port: str | None = None
+    cache_hit: bool = False
+    cache_source_node_id: uuid.UUID | None = None
+    cache_source_run_id: uuid.UUID | None = None
+    cache_source_node_key: str | None = None
+    duration_ms: float | None = None
+    size_bytes: int | None = None
+
+
+class LineageEdgeRead(BaseModel):
+    source: str
+    target: str
+    label: str | None = None
+    edge_kind: str = "data"  # data | cache_reuse | run_output
+
+
+class RunLineageRead(BaseModel):
+    run_id: uuid.UUID
+    volume_id: uuid.UUID
+    parent_run_id: uuid.UUID | None = None
+    nodes: list[LineageNodeRead] = Field(default_factory=list)
+    edges: list[LineageEdgeRead] = Field(default_factory=list)

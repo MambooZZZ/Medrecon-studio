@@ -41,6 +41,8 @@ class VolumeRead(BaseModel):
     created_by: uuid.UUID | None
     created_at: datetime
     raw_artifact_id: uuid.UUID | None = None
+    gt_artifact_id: uuid.UUID | None = None
+    deid_dicom_artifact_id: uuid.UUID | None = None
 
 
 class VolumeDetailRead(VolumeRead):

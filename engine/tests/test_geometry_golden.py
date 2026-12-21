@@ -244,7 +244,7 @@ def test_engine_layer_hygiene() -> None:
     repo_root = Path(__file__).resolve().parents[1]
     engine_pkg = repo_root / "medrecon_engine"
     forbidden_roots = {"SimpleITK", "fastapi", "sqlalchemy", "celery", "redis"}
-    scan_dirs = [engine_pkg / "core", engine_pkg / "operators"]
+    scan_dirs = [engine_pkg / "core", engine_pkg / "operators", engine_pkg / "evaluation"]
 
     for scan_dir in scan_dirs:
         if not scan_dir.exists():

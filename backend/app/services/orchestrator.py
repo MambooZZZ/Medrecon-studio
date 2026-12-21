@@ -125,10 +125,13 @@ def advance_run_tx(db: Session, storage: StorageBackend, run_id: uuid.UUID) -> l
     to_dispatch: list[uuid.UUID] = []
 
     if run.status == "CANCELLING":
+        # First cancel already-queued nodes.
         for node in nodes:
-            if node.status in ("PENDING", "QUEUED"):
+            if node.status == "QUEUED":
                 node.status = "CANCELLED"
                 node.finished_at = now
+        # Propagate SKIPPED to any PENDING node downstream of an active or terminated-non-succeeded node.
+        skip_triggers = ("RUNNING", "FAILED", "CANCELLED", "SKIPPED")
         changed = True
         while changed:
             changed = False
@@ -137,12 +140,17 @@ def advance_run_tx(db: Session, storage: StorageBackend, run_id: uuid.UUID) -> l
                 if node.status != "PENDING":
                     continue
                 if any(
-                    node_by_id[up_id].status in FAILURE_PROPAGATE_STATES
+                    node_by_id[up_id].status in skip_triggers
                     for up_id in compiled.upstream_map[node_id]
                 ):
                     node.status = "SKIPPED"
                     node.finished_at = now
                     changed = True
+        # Cancel any remaining independent/root PENDING nodes that have no blocking upstream.
+        for node in nodes:
+            if node.status == "PENDING":
+                node.status = "CANCELLED"
+                node.finished_at = now
     else:
         raw_artifact = db.execute(
             select(Artifact).where(

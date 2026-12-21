@@ -61,18 +61,23 @@ class IngestResult:
     source_format: str
     spatial_meta: dict[str, Any]
     deid_report: dict[str, Any]
+    deid_dicom_zip_path: Path | None = None
+    deid_dicom_sha256: str | None = None
+    deid_dicom_size_bytes: int | None = None
 
 
 def detect_source_format(path: Path) -> str:
-    """Return canonical source format ('NRRD' or 'NIFTI') or raise EngineError."""
+    """Return canonical source format ('NRRD', 'NIFTI', or 'DICOM') or raise EngineError."""
     lower = path.name.lower()
     if lower.endswith(".nrrd"):
         return "NRRD"
     if lower.endswith(".nii.gz") or lower.endswith(".nii"):
         return "NIFTI"
+    if lower.endswith(".zip"):
+        return "DICOM"
     raise EngineError(
         code="UNSUPPORTED_FORMAT",
-        message="不支持的文件格式，仅支持 .nrrd、.nii 或 .nii.gz",
+        message="不支持的文件格式，仅支持 .nrrd、.nii、.nii.gz 或 DICOM .zip",
         detail={"extension": path.suffix.lower()},
     )
 
@@ -178,17 +183,35 @@ def ingest_single_volume(
     out_dir: Path,
     *,
     preview_max_dim: int = 256,
+    deid_salt: str = "medrecon-default-salt",
 ) -> IngestResult:
-    """Convert one NRRD or NIfTI CT volume into deterministic RAS+ raw and preview files."""
+    """Convert one NRRD, NIfTI, or DICOM Zip CT volume into deterministic RAS+ raw and preview files."""
     src = Path(src_path)
     out = Path(out_dir)
     out.mkdir(parents=True, exist_ok=True)
 
     source_format = detect_source_format(src)
+    dicom_zip_path: Path | None = None
+    dicom_sha256: str | None = None
+    dicom_size_bytes: int | None = None
+    dicom_report: dict[str, Any] | None = None
+
     if source_format == "NRRD":
         ras_data, ras_affine, source_space, stripped_fields = load_nrrd_as_ras(src)
-    else:
+    elif source_format == "NIFTI":
         ras_data, ras_affine, source_space, stripped_fields = load_nifti_as_ras(src)
+    else:
+        from medrecon_engine.deid.dicom_deid import ingest_dicom_zip
+
+        dicom_res = ingest_dicom_zip(src, out, deid_salt=deid_salt)
+        ras_data = dicom_res.volume_ras_float32
+        ras_affine = dicom_res.affine_ras
+        source_space = dicom_res.source_space
+        stripped_fields = list(dicom_res.deid_report.get("stripped_header_fields", []))
+        dicom_zip_path = dicom_res.deid_dicom_zip_path
+        dicom_sha256 = compute_sha256(dicom_zip_path)
+        dicom_size_bytes = dicom_zip_path.stat().st_size
+        dicom_report = dicom_res.deid_report
 
     raw_path = out / "raw.nii.gz"
     save_nifti_deterministic(ras_data, ras_affine, raw_path, dtype=np.int16)
@@ -206,6 +229,7 @@ def ingest_single_volume(
     hu_min = float(np.min(persisted))
     hu_max = float(np.max(persisted))
     hu_valid = bool(hu_min <= -500.0)
+    thick_slice_warning = bool(float(spacing_mm[2]) > 3.0)
 
     spatial_meta: dict[str, Any] = {
         "shape": [int(x) for x in persisted.shape],
@@ -217,22 +241,33 @@ def ingest_single_volume(
         "hu_min": round(hu_min, 2),
         "hu_max": round(hu_max, 2),
         "hu_valid": hu_valid,
+        "thick_slice_warning": thick_slice_warning,
     }
 
     # Never include raw PHI values in deid_report — only key names and counts.
-    deid_report: dict[str, Any] = {
-        "source_format": source_format,
-        "source_space": source_space,
-        "target_space": "RAS+",
-        "stripped_header_field_count": len(stripped_fields),
-        "stripped_header_fields": stripped_fields,
-        "burned_in_annotation_checked": False,
-        "warnings": (
-            []
-            if hu_valid
-            else ["检测到最小体素值高于 -500 HU，可能为归一化灰阶而非真实 HU 刻度"]
-        ),
-    }
+    if dicom_report is not None:
+        deid_report = dict(dicom_report)
+        warnings = list(deid_report.get("warnings") or [])
+    else:
+        deid_report = {
+            "source_format": source_format,
+            "source_space": source_space,
+            "target_space": "RAS+",
+            "stripped_header_field_count": len(stripped_fields),
+            "stripped_header_fields": stripped_fields,
+            "burned_in_annotation_checked": False,
+        }
+        warnings = []
+
+    if not hu_valid:
+        hu_msg = "检测到最小体素值高于 -500 HU，可能为归一化灰阶而非真实 HU 刻度"
+        if hu_msg not in warnings:
+            warnings.append(hu_msg)
+    if thick_slice_warning:
+        thick_msg = f"检测到厚层 CT 扫描（Z 间距 {float(spacing_mm[2]):.2f} mm > 3.0 mm）"
+        if not any("厚层" in w for w in warnings):
+            warnings.append(thick_msg)
+    deid_report["warnings"] = warnings
 
     return IngestResult(
         raw_path=raw_path,
@@ -243,4 +278,7 @@ def ingest_single_volume(
         source_format=source_format,
         spatial_meta=spatial_meta,
         deid_report=deid_report,
+        deid_dicom_zip_path=dicom_zip_path,
+        deid_dicom_sha256=dicom_sha256,
+        deid_dicom_size_bytes=dicom_size_bytes,
     )
