@@ -71,6 +71,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   );
 }
 
+export function canWriteRole(role?: UserRead["role"]): boolean {
+  return role === "ADMIN" || role === "RESEARCHER";
+}
+
 export function useAuth(): AuthContextValue {
   const ctx = useContext(AuthContext);
   if (!ctx) {

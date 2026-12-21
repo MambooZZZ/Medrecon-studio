@@ -100,3 +100,29 @@
   - `scripts/seed_presets.py` 两次幂等复跑：`created=2` → `skipped=2`。
   - 真实 Docker 双队列端到端实跑（死锁修复后零异常）：`RUN1` 全量 `ct_bone_recon` **`SUCCEEDED`（56.70 s）**；`RUN2` 仅改 `smooth_1.iterations` `10 → 15`，**`SUCCEEDED`（7.27 s）**，7/9 上游节点 `cache_hit=True, duration_ms=0`。
   - `frontend`：`npm run gen:api && npm run typecheck` 退出码 `0`。
+
+## 2026-12-21 · 第 3 周：前端编排工作台与三维阅片器
+
+- **任务**：在 `frontend/` 内落地 React Flow DAG 编排器、`@rjsf/core` 动态参数表单、1 秒轮询、NiiVue 0.46 完整图层协调（`syncViewerLayers`）、几何指标面板与鉴权文件下载、以及 RBAC 路由/操作守卫（严守 `v1.0-Core`，零改动后端/数据库/Redis）。
+- **提示词要点**：先读基线文档并输出计划确认页面路由与组件拆分 → 确认后实施 → 通过 `npm run typecheck && npm run build` 与真实浏览器端到端验收（骨骼/肺部模板、同坐标叠加、清空无残留、改 `smooth` 迭代次数 0 ms 缓存命中、`reviewer` 403 只读拦截）并打标 `week3-frontend`。
+- **产出**：
+  - 依赖与客户端：`frontend/package.json`（新增 `@xyflow/react@^12.3.5`、`@rjsf/core@^5.24.0`、`@rjsf/utils@^5.24.0`、`@rjsf/validator-ajv8@^5.24.0`）、`src/api/client.ts`（复用 `schema.d.ts` 导出第 2 周全部类型并新增 `downloadArtifactFile`）；
+  - RBAC：`src/features/auth/{AuthContext,ProtectedRoute}.tsx`（`canWriteRole` 辅助与 `allowedRoles` 403 拦截态）；
+  - 编排与轮询：`src/features/pipeline/{types,schemaAdapter,dagValidation,DagNodes,DagCanvas,OperatorPalette,NodeParamForm,SaveTemplateModal,useRunPolling}.ts(x)`；
+  - 阅片与指标：`src/features/viewer/{syncViewerLayers,NiiVueViewer,NiiVuePreview,MetricsPanel}.ts(x)`；
+  - 页面与样式：`src/pages/{WorkbenchPage,RunsPage,RunDetailPage}.tsx`、增强 `VolumesPage.tsx` / `VolumeDetailPage.tsx` / `App.tsx` / `index.css`。
+- **发现的问题**：
+  1. 首次 `tsc --noEmit` 报错：NiiVue 0.46 `ColorMap` 类型要求包含索引数组字段 `I: number[]`。
+  2. 浏览器 E2E 流程 C（肺部模板）捕获真实竞态体验缺陷：`RunDetailPage` 原先在 1 s 轮询期间只要出现首个掩码/网格产物就锁定默认图层，导致提前选中中间产物 `air_thresh.mask`（25045.12 cm³）与 `mc_1.mesh`，而非最终的 `lung_clean.mask` 与 `export_1.mesh`（骨骼重跑 Run 2 也受此影响选中了 `mc_1.mesh`）。
+  3. 只读 DAG 监控画布（高度 `300px`）右下角 `MiniMap` 遮挡了末尾的 `smooth_1` 与 `export_1` 节点。
+- **修正**：
+  1. 在 `DiscreteLabelColormap` 补齐 `I: [0, 1]` 并直接调用 `nv.volumes[1].setColormapLabel(preset.cmap)`（去除不安全强转）。
+  2. 调整 `RunDetailPage` 自动默认图层策略：背景 CT 立即就绪，最终掩码与 STL 网格仅在 Run 进入终态后自动锁定最新终产物（避免轮询期间重复下载或选错中间节点）。
+  3. 为 `DagCanvas` 新增 `showMiniMap`（默认跟随 `editable`），在 `RunDetailPage` 只读画布关闭 `MiniMap`。
+- **测试证据**：
+  - `npm run typecheck && npm run build`：修复前后均退出码 `0`（`vite build` 生成 `dist/assets/index-C1LJ7cvj.js`、`index-7AWyafjC.css`）。
+  - 真实混合环境（Host FastAPI `:8000` + Vite `:5173` + Docker PG/Redis/双 Worker）浏览器端到端验收（`0` 控制台/WebGL 错误、`0` 异常 4xx/5xx 请求）：
+    - **流程 A（工作台与骨骼预设 Run 1 `172ae9dc`）**：`ct_bone_recon v1` 10 节点完整呈现，`upper_hu` 可空字段规整为单一可选数字框（无 `Option 1/2`）；保存 `ct_bone_custom` 递增发布 `v1 → v2`；触发重建实时 1 s 轮询收敛 `已完成`（9/9 缓存命中 0 ms）并自动停询（终态后无多余 `/preview` 重拉）；NiiVue 同坐标渲染平滑 CT + 离散红膜掩码 + `SPACE=RAS` STL（`373.16 cm³`、`617,238 → 300,000` 面、`2178.3 cm²`）；点选 `denoise_1` 清空 3D 网格无残留；切 `翠绿` 配色无报错；鉴权下载 `export_1_mesh_98508534.stl`（14.31 MB）成功。
+    - **流程 B（改参重跑 Run 2 `2c2e1aac`）**：从 Run 1「载入工作台改参再跑」，仅将 `smooth_1.iterations` `10 → 18`；`7/9` 前序节点 `缓存命中 · 0 ms`，`smooth_1`（2.46 s）与 `export_1`（2.69 s）重算，总耗时 8.20 s，最终 `export_1.mesh` 表面积 `1927.6 cm²`（较 10 次迭代 `2178.3 cm²` 更平滑）。
+    - **流程 C（肺部预设 Run 3 `53e3b964`）**：`39.97 s` 收敛 `已完成`；修复后复核默认自动选中 `lung_clean.mask`（`6502.53 cm³`，`4,482,835 体素`，与第 2 周离线 CLI `6502.5294 cm³` 一致）与 `export_1.mesh`（`943,206 → 300,000` 面、`4122.0 cm²`），只读 DAG 末尾节点无遮挡。
+    - **流程 D（RBAC 只读守卫）**：`reviewer` 登录后顶栏隐藏「编排工作台」，直访 `/workbench` 展示 `403 · 无权访问`；`/runs` 与 `/runs/172ae9dc` 隐藏新建/删除/「载入工作台改参再跑」，但阅片、指标与鉴权下载正常。

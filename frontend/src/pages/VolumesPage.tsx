@@ -180,10 +180,17 @@ export function VolumesPage() {
                     )}
                   </td>
                   <td>
-                    <div style={{ display: "flex", gap: 8 }}>
+                    <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
                       <Link to={`/volumes/${vol.id}`}>
                         <button type="button">查看</button>
                       </Link>
+                      {canWrite && vol.status === "READY" && (
+                        <Link to={`/workbench?volumeId=${vol.id}`}>
+                          <button type="button" className="primary">
+                            编排重建
+                          </button>
+                        </Link>
+                      )}
                       {canDelete && (
                         <button
                           type="button"

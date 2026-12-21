@@ -6,6 +6,15 @@ export type TokenResponse = components["schemas"]["TokenResponse"];
 export type VolumeRead = components["schemas"]["VolumeRead"];
 export type VolumeDetailRead = components["schemas"]["VolumeDetailRead"];
 export type ArtifactRead = components["schemas"]["ArtifactRead"];
+export type OperatorSpecRead = components["schemas"]["OperatorSpecRead"];
+export type TemplateRead = components["schemas"]["TemplateRead"];
+export type TemplateCreate = components["schemas"]["TemplateCreate"];
+export type RunRead = components["schemas"]["RunRead"];
+export type RunDetailRead = components["schemas"]["RunDetailRead"];
+export type RunCreate = components["schemas"]["RunCreate"];
+export type NodeExecutionRead = components["schemas"]["NodeExecutionRead"];
+export type PaginatedResponse_RunRead_ = components["schemas"]["PaginatedResponse_RunRead_"];
+export type PaginatedResponse_TemplateRead_ = components["schemas"]["PaginatedResponse_TemplateRead_"];
 
 const TOKEN_STORAGE_KEY = "medrecon_access_token";
 
@@ -71,6 +80,20 @@ export async function fetchArtifactBlob(artifactId: string, kind: "preview" | "f
     throw new Error(msg);
   }
   return await resp.blob();
+}
+
+export async function downloadArtifactFile(artifactId: string, suggestedName: string): Promise<void> {
+  const blob = await fetchArtifactBlob(artifactId, "file");
+  const url = URL.createObjectURL(blob);
+  const anchor = document.createElement("a");
+  anchor.href = url;
+  anchor.download = suggestedName;
+  document.body.appendChild(anchor);
+  anchor.click();
+  anchor.remove();
+  window.setTimeout(() => {
+    URL.revokeObjectURL(url);
+  }, 1000);
 }
 
 export async function uploadVolumeFile(file: File): Promise<VolumeRead> {
