@@ -144,3 +144,19 @@
 - **测试证据**：
   - `npm run typecheck && npm run build`：退出码 `0`（`index-DAZdEQhm.css`、`index-bRpnDECY.js` 及最终微调后复跑通过）。
   - 真实浏览器（`1440×900`）7 页视觉与功能巡检（`0` 控制台/WebGL 错误、`0` 异常 4xx/5xx 请求）：确认 `/login`、`/volumes`、`/workbench`（含 `bone_thresh.upper_hu` 可空输入框与 `smooth_1` 自定义表单）、`/runs`、骨骼 Run 1（`373.16 cm³`）、肺部 Run 3（`6502.53 cm³`）以及 `reviewer` 访问 `/workbench` 的白底 403 拦截卡片全部排版协调、NiiVue 画布正常（`857.2 × 471.01 px`）。
+
+
+## 2026-12-21 · v3.0 成熟医院平台设计方案大改与全套工程文档补全
+
+- **任务**：复盘第 3 周完成后系统仍偏“算法输入/输出页”的问题，参考成熟医院辅助诊断平台规格（`platform_srs_and_design_spec.md`），在不推翻第 1~3 周已验收引擎/调度/NiiVue 底座的前提下，系统性升级架构与需求规格并补齐缺失的软件工程必备文档。
+- **提示词要点**：参考医院平台综合规格文档，修改并扩展库内全部相关文档，补全软件开发过程必要文档（ADR、API 契约、UI/UX 规范、测试方案、部署运维、术语表、答辩剧本、README）。
+- **产出**：
+  - **ADR 体系完整补齐**：新增 `docs/adr/001-dual-queue-async.md`、`003-storage-backend-abstraction.md`、`004-immutable-run-rerun-and-cache.md`、`005-polling-and-pg-single-source.md` 与本次大改核心授权决策 `006-clinical-platform-expansion.md`（保留原已验收 `002-ras-coordinates.md`）；
+  - **核心设计升级**：升级 `docs/architecture.md`（v2.5 → **v3.0**，8 张核心表向后兼容扩充至 4 大域 19 张业务表，规划 `0002` / `0003` 增量迁移、临床规则引擎、质控审阅 SoD、病例图文会诊、Word/HTML 双报告与外部 AI 适配契约）与 `docs/srs.md`（v1.1 → **v2.0**，11 大功能域 + 4 角色层级 RBAC + 私有项目白名单隔离）；
+  - **补全缺失软件工程文档**：新增 `docs/api-contract.md`、`docs/ui-ux-design-spec.md`、`docs/test-plan.md`、`docs/deployment-and-ops.md`、`docs/domain-glossary.md`、`docs/defense-qa.md` 及根目录 `README.md`；
+  - **同步约束红线**：更新 `AGENTS.md` 至 v3.0（固化第 2 周实战发现的 `pipeline_runs → node_executions` 行锁顺序、向后兼容迁移与 4 角色/白名单/SoD 安全红线）。
+- **发现的问题**：
+  1. 原仓库仅存在 `ADR-002`，蓝图引用的 `ADR-001/003/004/005`、接口契约、UI/UX 规范、测试方案、部署运维、术语表、答辩剧本及根目录 `README.md` 均缺失。
+  2. 参考文档原系统基于 Java/MySQL/Vue/WebRTC/6 个独立 AI 服务且存在未鉴权接口与分析结果未持久化缺陷，不能直接照搬异构技术栈。
+- **修正**：保留参考文档的成熟医院业务闭环（患者/病历/分类字典/评估规则建议/会诊/统计看板/Word 导出/UI 视觉与全中文文案），原生融合到 MedRecon Studio 现有 FastAPI + PostgreSQL + Celery 双队列 + `medrecon-engine` + React/Tailwind v4/NiiVue 架构中，坚持 PG 单源状态 + 分级轮询与 100% 鉴权，并明确将 WebRTC 与外部 GPU/LLM 服务划入 v2.0 插件演进。
+- **测试证据**：文档阶段未改动业务源码，第 1~3 周既有代码与测试基线（`engine` 21 passed、`backend` 20 passed、前端构建通过）零破坏；下一步可直接按 `ADR-006` 与 `docs/architecture.md` v3.0 §7 启动 Week 4a/4b 增量开发。
