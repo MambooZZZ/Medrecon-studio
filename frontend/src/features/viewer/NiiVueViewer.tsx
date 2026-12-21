@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Niivue, SLICE_TYPE } from "@niivue/niivue";
+import { AlertCircle, CheckCircle2, Loader2 } from "lucide-react";
 import {
   applyMaskColormap,
   MASK_COLOR_PRESETS,
@@ -29,9 +30,9 @@ const WINDOW_PRESETS: WindowPreset[] = [
 
 const SLICE_MODES = [
   { label: "三视图", type: SLICE_TYPE.MULTIPLANAR },
-  { label: "轴位 Axial", type: SLICE_TYPE.AXIAL },
-  { label: "冠状 Coronal", type: SLICE_TYPE.CORONAL },
-  { label: "矢状 Sagittal", type: SLICE_TYPE.SAGITTAL },
+  { label: "轴位", type: SLICE_TYPE.AXIAL },
+  { label: "冠状", type: SLICE_TYPE.CORONAL },
+  { label: "矢状", type: SLICE_TYPE.SAGITTAL },
   { label: "3D", type: SLICE_TYPE.RENDER },
 ];
 
@@ -39,7 +40,7 @@ export function NiiVueViewer({
   baseVolumeArtifactId,
   maskArtifactId = null,
   meshArtifactId = null,
-  height,
+  height = 560,
 }: NiiVueViewerProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const nvRef = useRef<Niivue | null>(null);
@@ -47,7 +48,7 @@ export function NiiVueViewer({
 
   const [statusText, setStatusText] = useState<string>("正在初始化阅片器...");
   const [errorText, setErrorText] = useState<string | null>(null);
-  const [crosshairText, setCrosshairText] = useState<string>("—");
+  const [crosshairText, setCrosshairText] = useState<string>("RAS —");
   const [sliceMode, setSliceMode] = useState<number>(SLICE_TYPE.MULTIPLANAR);
   const [presetLabel, setPresetLabel] = useState<string>("软组织 (-160~240)");
   const [maskColor, setMaskColor] = useState<MaskColorKey>("red");
@@ -68,7 +69,7 @@ export function NiiVueViewer({
     if (!canvas || nvRef.current) return;
 
     const nv = new Niivue({
-      backColor: [0.03, 0.05, 0.09, 1],
+      backColor: [0.03, 0.04, 0.06, 1],
       crosshairColor: [0.18, 0.85, 0.55, 0.9],
       isColorbar: false,
       show3Dcrosshair: true,
@@ -82,7 +83,7 @@ export function NiiVueViewer({
         // data.mm is a 4-element homogeneous Float32Array [x, y, z, 1].
         const coords = Array.from(d.mm.slice(0, 3), (v) => Number(v).toFixed(2));
         const val = d.values?.[0]?.value;
-        const valStr = typeof val === "number" ? ` | ${val.toFixed(0)} HU` : "";
+        const valStr = typeof val === "number" ? ` · ${val.toFixed(0)} HU` : "";
         setCrosshairText(`RAS (${coords.join(", ")}) mm${valStr}`);
       }
     };
@@ -204,29 +205,41 @@ export function NiiVueViewer({
   };
 
   return (
-    <div className="viewer-shell" style={height ? { height } : undefined}>
-      <div className="viewer-toolbar">
-        <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+    <div
+      className="flex flex-col overflow-hidden rounded-xl border border-slate-800 bg-[#0b0f17] shadow-md"
+      style={{ height, minHeight: 480 }}
+    >
+      {/* Primary dark toolbar */}
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 bg-[#121926] px-3 py-2">
+        <div className="flex items-center gap-0.5 rounded-lg bg-slate-950/70 p-0.5 ring-1 ring-inset ring-slate-800">
           {SLICE_MODES.map((m) => (
             <button
               key={m.label}
               type="button"
-              className={sliceMode === m.type ? "active" : ""}
               onClick={() => handleSliceMode(m.type)}
+              className={`rounded-md px-2.5 py-1 text-xs font-medium transition-colors ${
+                sliceMode === m.type
+                  ? "bg-sky-600 text-white shadow-xs"
+                  : "text-slate-400 hover:bg-slate-800/80 hover:text-slate-200"
+              }`}
             >
               {m.label}
             </button>
           ))}
         </div>
 
-        <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
-          <span style={{ fontSize: 12, color: "var(--muted)" }}>窗宽窗位:</span>
+        <div className="flex flex-wrap items-center gap-1">
+          <span className="mr-1 text-[11px] font-medium text-slate-500">窗宽窗位</span>
           {WINDOW_PRESETS.map((p) => (
             <button
               key={p.label}
               type="button"
-              className={presetLabel === p.label ? "active" : ""}
               onClick={() => handleWindowPreset(p)}
+              className={`rounded-md px-2 py-1 text-[11px] font-medium transition-colors ${
+                presetLabel === p.label
+                  ? "bg-sky-500/20 text-sky-300 ring-1 ring-inset ring-sky-400/50"
+                  : "text-slate-400 ring-1 ring-inset ring-slate-800 hover:bg-slate-800 hover:text-slate-200"
+              }`}
             >
               {p.label}
             </button>
@@ -234,28 +247,28 @@ export function NiiVueViewer({
         </div>
       </div>
 
+      {/* Mask appearance sub-toolbar */}
       {maskArtifactId && (
-        <div className="viewer-subtoolbar">
-          <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-            <span style={{ fontSize: 12, color: "var(--muted)" }}>掩码离散配色:</span>
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800/90 bg-[#0e1420] px-3 py-1.5">
+          <div className="flex items-center gap-1.5">
+            <span className="mr-1 text-[11px] font-medium text-slate-500">掩码离散配色</span>
             {(Object.keys(MASK_COLOR_PRESETS) as MaskColorKey[]).map((key) => {
               const preset = MASK_COLOR_PRESETS[key];
+              const isActive = maskColor === key;
               return (
                 <button
                   key={key}
                   type="button"
-                  className={maskColor === key ? "active" : ""}
-                  style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "3px 8px", fontSize: 12 }}
                   onClick={() => handleMaskColor(key)}
+                  className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11px] font-medium transition-colors ${
+                    isActive
+                      ? "bg-slate-800 text-white ring-1 ring-inset ring-sky-400/60"
+                      : "text-slate-400 hover:bg-slate-800/60 hover:text-slate-200"
+                  }`}
                 >
                   <span
-                    style={{
-                      width: 10,
-                      height: 10,
-                      borderRadius: "50%",
-                      background: preset.swatch,
-                      display: "inline-block",
-                    }}
+                    className="h-2 w-2 rounded-full"
+                    style={{ background: preset.swatch }}
                   />
                   {preset.label}
                 </button>
@@ -263,8 +276,8 @@ export function NiiVueViewer({
             })}
           </div>
 
-          <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 12, color: "var(--muted)" }}>
-            <span>掩码透明度</span>
+          <label className="flex items-center gap-2.5 text-[11px] text-slate-400">
+            <span>透明度</span>
             <input
               type="range"
               min={0}
@@ -272,9 +285,9 @@ export function NiiVueViewer({
               step={0.05}
               value={maskOpacity}
               onChange={(e) => handleMaskOpacity(Number(e.target.value))}
-              style={{ width: 120, padding: 0 }}
+              className="viewer-range w-28"
             />
-            <span className="mono" style={{ minWidth: 34, color: "var(--text)" }}>
+            <span className="mono min-w-[34px] text-right text-slate-200">
               {Math.round(maskOpacity * 100)}%
             </span>
           </label>
@@ -282,8 +295,9 @@ export function NiiVueViewer({
       )}
 
       {errorText && (
-        <div className="error-banner" style={{ margin: 8 }}>
-          {errorText}
+        <div className="m-2 flex items-center gap-2 rounded-lg border border-rose-500/40 bg-rose-950/60 px-3 py-2 text-xs text-rose-200">
+          <AlertCircle className="h-4 w-4 shrink-0 text-rose-400" />
+          <span>{errorText}</span>
         </div>
       )}
 
@@ -291,9 +305,19 @@ export function NiiVueViewer({
         <canvas ref={canvasRef} />
       </div>
 
-      <div className="viewer-statusbar">
-        <span>{isLoading ? "⏳ " : ""}{statusText}</span>
-        <span className="mono">{crosshairText}</span>
+      {/* Diagnostic status bar */}
+      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-800 bg-[#121926] px-3 py-1.5 text-[11px]">
+        <span className="inline-flex items-center gap-1.5 text-slate-300">
+          {isLoading ? (
+            <Loader2 className="h-3.5 w-3.5 animate-spin text-sky-400" />
+          ) : errorText ? (
+            <AlertCircle className="h-3.5 w-3.5 text-rose-400" />
+          ) : (
+            <CheckCircle2 className="h-3.5 w-3.5 text-emerald-400" />
+          )}
+          {statusText}
+        </span>
+        <span className="mono text-sky-300/90">{crosshairText}</span>
       </div>
     </div>
   );

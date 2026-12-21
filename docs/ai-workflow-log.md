@@ -126,3 +126,21 @@
     - **流程 B（改参重跑 Run 2 `2c2e1aac`）**：从 Run 1「载入工作台改参再跑」，仅将 `smooth_1.iterations` `10 → 18`；`7/9` 前序节点 `缓存命中 · 0 ms`，`smooth_1`（2.46 s）与 `export_1`（2.69 s）重算，总耗时 8.20 s，最终 `export_1.mesh` 表面积 `1927.6 cm²`（较 10 次迭代 `2178.3 cm²` 更平滑）。
     - **流程 C（肺部预设 Run 3 `53e3b964`）**：`39.97 s` 收敛 `已完成`；修复后复核默认自动选中 `lung_clean.mask`（`6502.53 cm³`，`4,482,835 体素`，与第 2 周离线 CLI `6502.5294 cm³` 一致）与 `export_1.mesh`（`943,206 → 300,000` 面、`4122.0 cm²`），只读 DAG 末尾节点无遮挡。
     - **流程 D（RBAC 只读守卫）**：`reviewer` 登录后顶栏隐藏「编排工作台」，直访 `/workbench` 展示 `403 · 无权访问`；`/runs` 与 `/runs/172ae9dc` 隐藏新建/删除/「载入工作台改参再跑」，但阅片、指标与鉴权下载正常。
+
+## 2026-12-21 · 前端视觉与交互重构（现代医院平台风格）
+
+- **任务**：对齐视觉方向后，将第 3 周工程验证版界面升级为「清爽医疗浅色业务壳 + 专业深炭灰诊断视口」，技术栈引入 Tailwind CSS v4 + `lucide-react` + 定制轻量医疗风组件与 `@rjsf/core` 自定义表单模板（零改动后端/DB/Redis 及医学渲染核心逻辑）。
+- **提示词要点**：用户反馈原页面偏测试原型 → 对齐三大选型（现代医院平台明暗分区 / Tailwind + `lucide-react` / 第 4 周前完成重构）→ 执行并截图验收。
+- **产出**：
+  - 样式与依赖：`frontend/package.json`（新增 `tailwindcss@^4.1.0`、`@tailwindcss/vite@^4.1.0`、`lucide-react@^0.475.0`）、`vite.config.ts`、`src/index.css`；
+  - 轻量基础组件：`src/components/ui/{Button,Badge,Card,EmptyState}.tsx`；
+  - 页面与组件升级：双栏临床登录页 `LoginPage.tsx`、粘性白底导航栏 `App.tsx`、白底 403 守卫 `ProtectedRoute.tsx`、含 KPI 卡与即时筛选的 `VolumesPage.tsx`、摘要卡 `VolumeDetailPage.tsx`、定制 RJSF 浅色表单模板 `NodeParamForm.tsx`、分类色条诊断节点 `DagNodes.tsx`、浅色 `OperatorPalette.tsx` / `SaveTemplateModal.tsx` / `WorkbenchPage.tsx`、深炭灰 `NiiVueViewer.tsx`、白底 `MetricsPanel.tsx` / `RunsPage.tsx` / `RunDetailPage.tsx`。
+- **发现的问题**：
+  1. 截图巡检发现登录页左侧大标题末尾「平台」孤字换行。
+  2. 阅片图层选择条在 1440px 宽屏下「STL 网格」下拉折至第二行。
+- **修正**：
+  1. 调整 `LoginPage` 标题字号与显式换行，保持两行均衡排版。
+  2. 收紧 `RunDetailPage` 图层控制条文案与宽度（`默认全览` + `背景 / 掩码 / 网格`），保持单行齐平。
+- **测试证据**：
+  - `npm run typecheck && npm run build`：退出码 `0`（`index-DAZdEQhm.css`、`index-bRpnDECY.js` 及最终微调后复跑通过）。
+  - 真实浏览器（`1440×900`）7 页视觉与功能巡检（`0` 控制台/WebGL 错误、`0` 异常 4xx/5xx 请求）：确认 `/login`、`/volumes`、`/workbench`（含 `bone_thresh.upper_hu` 可空输入框与 `smooth_1` 自定义表单）、`/runs`、骨骼 Run 1（`373.16 cm³`）、肺部 Run 3（`6502.53 cm³`）以及 `reviewer` 访问 `/workbench` 的白底 403 拦截卡片全部排版协调、NiiVue 画布正常（`857.2 × 471.01 px`）。

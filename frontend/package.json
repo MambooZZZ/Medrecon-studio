@@ -15,12 +15,15 @@
     "@rjsf/core": "^5.24.13",
     "@rjsf/utils": "^5.24.13",
     "@rjsf/validator-ajv8": "^5.24.13",
+    "@tailwindcss/vite": "^4.3.5",
     "@tanstack/react-query": "^5.62.0",
     "@xyflow/react": "^12.12.1",
+    "lucide-react": "^0.475.0",
     "openapi-fetch": "^0.13.4",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
-    "react-router-dom": "^6.28.0"
+    "react-router-dom": "^6.28.0",
+    "tailwindcss": "^4.3.5"
   },
   "devDependencies": {
     "@types/react": "^18.3.12",

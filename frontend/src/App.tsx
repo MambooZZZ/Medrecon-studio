@@ -1,6 +1,9 @@
 import { BrowserRouter, Link, Navigate, NavLink, Route, Routes } from "react-router-dom";
+import { Activity, Database, LogOut, Workflow } from "lucide-react";
 import { AuthProvider, canWriteRole, useAuth } from "./features/auth/AuthContext";
 import { ProtectedRoute } from "./features/auth/ProtectedRoute";
+import { Badge } from "./components/ui/Badge";
+import { Button } from "./components/ui/Button";
 import { LoginPage } from "./pages/LoginPage";
 import { RunDetailPage } from "./pages/RunDetailPage";
 import { RunsPage } from "./pages/RunsPage";
@@ -8,42 +11,52 @@ import { VolumeDetailPage } from "./pages/VolumeDetailPage";
 import { VolumesPage } from "./pages/VolumesPage";
 import { WorkbenchPage } from "./pages/WorkbenchPage";
 
+const ROLE_LABELS: Record<string, string> = {
+  ADMIN: "管理员",
+  RESEARCHER: "技师",
+  REVIEWER: "质控医师",
+};
+
 function AppShell({ children }: { children: React.ReactNode }) {
   const { user, logout } = useAuth();
   const canWrite = canWriteRole(user?.role);
 
+  const navLinkClass = ({ isActive }: { isActive: boolean }) =>
+    `inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-[13px] font-medium transition-colors ${
+      isActive
+        ? "bg-sky-50 text-sky-700 ring-1 ring-inset ring-sky-600/15"
+        : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
+    }`;
+
   return (
-    <>
-      <header className="topbar">
-        <div style={{ display: "flex", alignItems: "center", gap: 20 }}>
-          <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-            <Link to="/volumes" className="brand">
-              MedRecon Studio
-            </Link>
-            <span style={{ fontSize: 11, color: "var(--muted)" }} className="mono">
-              v1.0-Core
-            </span>
-          </div>
+    <div className="min-h-screen bg-[#f6f8fb]">
+      <header className="sticky top-0 z-30 flex h-14 items-center justify-between border-b border-slate-200 bg-white/95 px-5 backdrop-blur-sm">
+        <div className="flex items-center gap-6">
+          <Link to="/volumes" className="flex items-center gap-2.5 text-slate-900 no-underline">
+            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-sky-600 text-white shadow-xs">
+              <Activity className="h-4 w-4" />
+            </div>
+            <div className="flex items-center gap-2">
+              <span className="text-[15px] font-bold tracking-tight">MedRecon Studio</span>
+              <span className="mono rounded-md bg-slate-100 px-1.5 py-0.5 text-[10px] font-medium text-slate-500">
+                v1.0-Core
+              </span>
+            </div>
+          </Link>
 
           {user && (
-            <nav className="topnav">
-              <NavLink
-                to="/volumes"
-                className={({ isActive }) => (isActive ? "nav-link active" : "nav-link")}
-              >
+            <nav className="flex items-center gap-1">
+              <NavLink to="/volumes" className={navLinkClass}>
+                <Database className="h-3.5 w-3.5" />
                 病例中心
               </NavLink>
-              <NavLink
-                to="/runs"
-                className={({ isActive }) => (isActive ? "nav-link active" : "nav-link")}
-              >
+              <NavLink to="/runs" className={navLinkClass}>
+                <Activity className="h-3.5 w-3.5" />
                 运行记录
               </NavLink>
               {canWrite && (
-                <NavLink
-                  to="/workbench"
-                  className={({ isActive }) => (isActive ? "nav-link active" : "nav-link")}
-                >
+                <NavLink to="/workbench" className={navLinkClass}>
+                  <Workflow className="h-3.5 w-3.5" />
                   编排工作台
                 </NavLink>
               )}
@@ -52,17 +65,26 @@ function AppShell({ children }: { children: React.ReactNode }) {
         </div>
 
         {user && (
-          <div style={{ display: "flex", alignItems: "center", gap: 10, fontSize: 13 }}>
-            <span className="mono">{user.username}</span>
-            <span className="badge badge-info">{user.role}</span>
-            <button type="button" onClick={logout}>
+          <div className="flex items-center gap-3">
+            <div className="flex items-center gap-2">
+              <div className="flex h-7 w-7 items-center justify-center rounded-full bg-slate-900 text-xs font-semibold text-white">
+                {user.username.slice(0, 1).toUpperCase()}
+              </div>
+              <span className="mono text-[13px] font-medium text-slate-700">{user.username}</span>
+              <Badge variant={user.role === "REVIEWER" ? "warning" : "info"}>
+                {ROLE_LABELS[user.role] ?? user.role}
+              </Badge>
+            </div>
+            <div className="h-4 w-px bg-slate-200" />
+            <Button variant="ghost" size="sm" onClick={logout} className="text-slate-500">
+              <LogOut className="h-3.5 w-3.5" />
               退出
-            </button>
+            </Button>
           </div>
         )}
       </header>
       <main>{children}</main>
-    </>
+    </div>
   );
 }
 

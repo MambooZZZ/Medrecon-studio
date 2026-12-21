@@ -69,17 +69,67 @@ export interface StatusMeta {
   label: string;
   color: string;
   badgeClass: string;
+  badgeVariant: "success" | "info" | "warning" | "danger" | "neutral" | "cache";
+  execPillClass: string;
 }
 
 export const NODE_STATUS_META: Record<string, StatusMeta> = {
-  PENDING: { label: "待调度", color: "#64748b", badgeClass: "badge-muted" },
-  QUEUED: { label: "排队中", color: "#38bdf8", badgeClass: "badge-info" },
-  RUNNING: { label: "运行中", color: "#0ea5e9", badgeClass: "badge-info" },
-  CANCELLING: { label: "取消中", color: "#f59e0b", badgeClass: "badge-warn" },
-  SUCCEEDED: { label: "已完成", color: "#22c55e", badgeClass: "badge-ok" },
-  FAILED: { label: "失败", color: "#ef4444", badgeClass: "badge-err" },
-  CANCELLED: { label: "已取消", color: "#f59e0b", badgeClass: "badge-warn" },
-  SKIPPED: { label: "已跳过", color: "#94a3b8", badgeClass: "badge-muted" },
+  PENDING: {
+    label: "待调度",
+    color: "#64748b",
+    badgeClass: "badge-muted",
+    badgeVariant: "neutral",
+    execPillClass: "dag-exec-muted",
+  },
+  QUEUED: {
+    label: "排队中",
+    color: "#38bdf8",
+    badgeClass: "badge-info",
+    badgeVariant: "info",
+    execPillClass: "dag-exec-info",
+  },
+  RUNNING: {
+    label: "运行中",
+    color: "#0ea5e9",
+    badgeClass: "badge-info",
+    badgeVariant: "info",
+    execPillClass: "dag-exec-info",
+  },
+  CANCELLING: {
+    label: "取消中",
+    color: "#f59e0b",
+    badgeClass: "badge-warn",
+    badgeVariant: "warning",
+    execPillClass: "dag-exec-warn",
+  },
+  SUCCEEDED: {
+    label: "已完成",
+    color: "#10b981",
+    badgeClass: "badge-ok",
+    badgeVariant: "success",
+    execPillClass: "dag-exec-ok",
+  },
+  FAILED: {
+    label: "失败",
+    color: "#f43f5e",
+    badgeClass: "badge-err",
+    badgeVariant: "danger",
+    execPillClass: "dag-exec-err",
+  },
+  CANCELLED: {
+    label: "已取消",
+    color: "#f59e0b",
+    badgeClass: "badge-warn",
+    badgeVariant: "warning",
+    execPillClass: "dag-exec-warn",
+  },
+  SKIPPED: {
+    label: "已跳过",
+    color: "#94a3b8",
+    badgeClass: "badge-muted",
+    badgeVariant: "neutral",
+    execPillClass: "dag-exec-muted",
+  },
 };
 
 export function getStatusMeta(status: string): StatusMeta {
@@ -88,6 +138,8 @@ export function getStatusMeta(status: string): StatusMeta {
       label: status,
       color: "#94a3b8",
       badgeClass: "badge-muted",
+      badgeVariant: "neutral",
+      execPillClass: "dag-exec-muted",
     }
   );
 }

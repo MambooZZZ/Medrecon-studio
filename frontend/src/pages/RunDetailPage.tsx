@@ -2,6 +2,15 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import {
+  AlertCircle,
+  ArrowLeft,
+  Layers,
+  Loader2,
+  MousePointerClick,
+  SlidersHorizontal,
+  Zap,
+} from "lucide-react";
+import {
   apiClient,
   extractErrorMessage,
   type ArtifactRead,
@@ -24,6 +33,9 @@ import {
 } from "../features/pipeline/useRunPolling";
 import { MetricsPanel } from "../features/viewer/MetricsPanel";
 import { NiiVueViewer } from "../features/viewer/NiiVueViewer";
+import { Badge } from "../components/ui/Badge";
+import { Button } from "../components/ui/Button";
+import { Card } from "../components/ui/Card";
 
 interface ArtifactChoice {
   artifact: ArtifactRead;
@@ -65,7 +77,6 @@ export function RunDetailPage() {
   const [maskArtifactId, setMaskArtifactId] = useState<string | null>(null);
   const [meshArtifactId, setMeshArtifactId] = useState<string | null>(null);
 
-  // Track whether user has manually chosen layers so 1s polling never overrides user choice.
   const userTouchedLayersRef = useRef<boolean>(false);
 
   const operatorMap = useMemo(() => {
@@ -147,7 +158,6 @@ export function RunDetailPage() {
 
   const rawArtifactId = volumeQuery.data?.raw_artifact_id ?? null;
 
-  // Reset manual override state when switching to a different runId.
   useEffect(() => {
     userTouchedLayersRef.current = false;
     setSelectedNodeId(null);
@@ -156,9 +166,8 @@ export function RunDetailPage() {
     setMeshArtifactId(null);
   }, [runId]);
 
-  // Auto-populate background CT immediately, and pick final mask/mesh once the run reaches
-  // a terminal state so intermediate polling steps never lock in air_thresh / mc_1 or trigger
-  // redundant preview/STL downloads.
+  // Auto-populate background CT immediately, and lock final mask/mesh once the run reaches
+  // a terminal state so intermediate polling steps never lock in air_thresh / mc_1.
   useEffect(() => {
     if (userTouchedLayersRef.current) return;
     if (!baseVolumeArtifactId && rawArtifactId) {
@@ -183,15 +192,14 @@ export function RunDetailPage() {
     setMeshArtifactId(meshChoices[meshChoices.length - 1]?.artifact.id ?? null);
   };
 
-  // Clicking a DAG node syncs the viewer layers immediately:
-  // - volume_source / CT_VOLUME_HU node => show CT, clear mask & mesh (explicit loadMeshes([]))
-  // - MASK_LABEL node => keep raw CT + show this mask, clear mesh so non-mesh node leaves no stale STL
-  // - MESH_STL node => keep raw CT + last mask? clear mask or keep current; set mesh to this node's STL
   const handleSelectNode = (nodeId: string | null) => {
     setSelectedNodeId(nodeId);
     if (!nodeId) return;
 
-    if (nodeId === "input_raw" || nodeId === (run?.dag_snapshot as DagDefinition | undefined)?.nodes.find((n) => n.type === "volume_source")?.id) {
+    const sourceId = (run?.dag_snapshot as DagDefinition | undefined)?.nodes.find(
+      (n) => n.type === "volume_source",
+    )?.id;
+    if (nodeId === "input_raw" || nodeId === sourceId) {
       userTouchedLayersRef.current = true;
       setBaseVolumeArtifactId(rawArtifactId);
       setMaskArtifactId(null);
@@ -242,7 +250,8 @@ export function RunDetailPage() {
 
   if (runQuery.isLoading) {
     return (
-      <div className="page" style={{ color: "var(--muted)" }}>
+      <div className="flex items-center justify-center py-20 text-sm text-slate-500">
+        <Loader2 className="mr-2 h-4 w-4 animate-spin text-sky-600" />
         正在加载运行详情...
       </div>
     );
@@ -250,9 +259,17 @@ export function RunDetailPage() {
 
   if (runQuery.error || !run) {
     return (
-      <div className="page">
-        <div className="error-banner">{runQuery.error?.message ?? "未找到运行记录"}</div>
-        <Link to="/runs">← 返回运行记录</Link>
+      <div className="mx-auto max-w-4xl px-6 py-10">
+        <div className="mb-4 flex items-center gap-2 rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">
+          <AlertCircle className="h-4 w-4 shrink-0" />
+          <span>{runQuery.error?.message ?? "未找到运行记录"}</span>
+        </div>
+        <Link to="/runs">
+          <Button variant="secondary" size="sm">
+            <ArrowLeft className="h-3.5 w-3.5" />
+            返回运行记录
+          </Button>
+        </Link>
       </div>
     );
   }
@@ -265,54 +282,75 @@ export function RunDetailPage() {
   const selectedNodeSpec = selectedNodeExec ? operatorMap.get(selectedNodeExec.operator_id) : undefined;
 
   return (
-    <div className="run-detail-page">
-      <div className="run-detail-header">
-        <div style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
-          <Link to="/runs" style={{ fontSize: 13 }}>
-            ← 返回运行列表
-          </Link>
-          <span className="mono" style={{ fontWeight: 700, fontSize: 16 }}>
-            Run {run.id.slice(0, 8)}
-          </span>
-          <span className={`badge ${statusMeta.badgeClass}`}>{statusMeta.label}</span>
-          {isPolling && (
-            <span className="badge badge-info" style={{ fontSize: 11 }}>
-              1s 轮询中...
-            </span>
-          )}
-          <span className="badge badge-cache" style={{ fontSize: 11 }}>
-            缓存命中 {cacheHitCount}/{nodes.length}
-          </span>
-          {volumeQuery.data && (
-            <Link to={`/volumes/${run.volume_id}`} className="mono" style={{ fontSize: 12 }}>
-              病例：{volumeQuery.data.code}
+    <div className="mx-auto max-w-[1520px] space-y-4 px-5 py-4 pb-8">
+      {/* Clean white overview header card */}
+      <Card className="p-3.5">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-2.5">
+            <Link to="/runs">
+              <Button variant="ghost" size="sm" className="text-slate-500">
+                <ArrowLeft className="h-3.5 w-3.5" />
+                运行列表
+              </Button>
             </Link>
-          )}
-        </div>
-
-        <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-          <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-            <div className="dag-progress-track" style={{ width: 120, margin: 0 }}>
-              <div className="dag-progress-fill" style={{ width: `${progressPct}%` }} />
-            </div>
-            <span className="mono" style={{ fontSize: 12 }}>
-              {progressPct}%
+            <div className="h-5 w-px bg-slate-200" />
+            <span className="mono text-base font-bold text-slate-900">
+              Run {run.id.slice(0, 8)}
             </span>
+            <Badge variant={statusMeta.badgeVariant} dot pulse={isPolling}>
+              {statusMeta.label}
+            </Badge>
+            {isPolling && (
+              <Badge variant="info" dot pulse>
+                1s 轮询中...
+              </Badge>
+            )}
+            <Badge variant="cache">
+              <Zap className="h-3 w-3" />
+              缓存命中 {cacheHitCount}/{nodes.length}
+            </Badge>
+            {volumeQuery.data && (
+              <Link
+                to={`/volumes/${run.volume_id}`}
+                className="mono rounded-md bg-slate-100 px-2 py-0.5 text-xs text-slate-600 hover:bg-sky-50 hover:text-sky-700"
+              >
+                病例：{volumeQuery.data.code}
+              </Link>
+            )}
           </div>
 
-          {canWrite && (
-            <Link to={`/workbench?fromRunId=${run.id}`}>
-              <button type="button" className="primary">
-                载入工作台改参再跑
-              </button>
-            </Link>
-          )}
-        </div>
-      </div>
+          <div className="flex items-center gap-3">
+            <div className="flex items-center gap-2">
+              <div className="h-2 w-28 overflow-hidden rounded-full bg-slate-200">
+                <div
+                  className={`h-full rounded-full transition-all ${
+                    run.status === "FAILED"
+                      ? "bg-rose-500"
+                      : run.status === "SUCCEEDED"
+                      ? "bg-emerald-500"
+                      : "bg-sky-600"
+                  }`}
+                  style={{ width: `${progressPct}%` }}
+                />
+              </div>
+              <span className="mono text-xs font-semibold text-slate-700">{progressPct}%</span>
+            </div>
 
-      {/* Upper section: Read-only DAG status canvas + selected node inspector */}
-      <div className="run-dag-section">
-        <div className="run-dag-canvas-card">
+            {canWrite && (
+              <Link to={`/workbench?fromRunId=${run.id}`}>
+                <Button variant="primary" size="sm">
+                  <SlidersHorizontal className="h-3.5 w-3.5" />
+                  载入工作台改参再跑
+                </Button>
+              </Link>
+            )}
+          </div>
+        </div>
+      </Card>
+
+      {/* Upper section: dark read-only DAG canvas + light node inspector */}
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_330px]">
+        <div className="overflow-hidden rounded-xl border border-slate-800 bg-[#0b0f17] shadow-sm">
           <DagCanvas
             nodes={flowData.nodes}
             edges={flowData.edges}
@@ -324,26 +362,34 @@ export function RunDetailPage() {
           />
         </div>
 
-        <aside className="run-node-inspector">
-          <div className="panel-heading">节点状态与参数</div>
+        <Card className="thin-scroll max-h-[302px] overflow-y-auto p-4">
+          <div className="mb-3 flex items-center gap-1.5 border-b border-slate-100 pb-2 text-xs font-semibold text-slate-900">
+            <SlidersHorizontal className="h-3.5 w-3.5 text-sky-600" />
+            节点状态与参数
+          </div>
+
           {!selectedNodeExec ? (
-            <div style={{ fontSize: 12, color: "var(--muted)", lineHeight: 1.6 }}>
-              点击左侧 DAG 节点可查看其执行状态、缓存命中、只读参数，并自动同步下方阅片器图层。
-              <div style={{ marginTop: 8 }}>
-                <strong>提示：</strong>点击无网格节点（如 <code className="mono">denoise_1</code>）将自动清空旧 3D 模型。
-              </div>
+            <div className="flex flex-col items-center rounded-xl border border-dashed border-slate-200 bg-slate-50/60 px-4 py-6 text-center text-xs text-slate-500">
+              <MousePointerClick className="mb-2 h-6 w-6 text-slate-300" />
+              <div className="font-medium text-slate-700">点击左侧 DAG 节点</div>
+              <p className="mt-1 m-0 text-[11px] leading-relaxed text-slate-400">
+                可查看状态、缓存命中与只读参数，并同步下方阅片器图层。点击无网格节点将自动清空旧 3D 模型。
+              </p>
             </div>
           ) : (
             <div>
-              <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 8, flexWrap: "wrap" }}>
-                <span className={`badge ${getStatusMeta(selectedNodeExec.status).badgeClass}`}>
+              <div className="mb-3 flex flex-wrap items-center gap-1.5">
+                <Badge variant={getStatusMeta(selectedNodeExec.status).badgeVariant} dot>
                   {getStatusMeta(selectedNodeExec.status).label}
-                </span>
+                </Badge>
                 {selectedNodeExec.cache_hit ? (
-                  <span className="badge badge-cache">⚡ 缓存命中 · 0 ms</span>
+                  <Badge variant="cache">
+                    <Zap className="h-3 w-3" />
+                    缓存命中 · 0 ms
+                  </Badge>
                 ) : (
                   formatDurationMs(selectedNodeExec.metrics?.duration_ms) && (
-                    <span className="mono" style={{ fontSize: 11, color: "var(--muted)" }}>
+                    <span className="mono rounded-full bg-slate-100 px-2 py-0.5 text-[11px] text-slate-600">
                       {formatDurationMs(selectedNodeExec.metrics?.duration_ms)}
                     </span>
                   )
@@ -351,8 +397,9 @@ export function RunDetailPage() {
               </div>
 
               {selectedNodeExec.error_message && (
-                <div className="error-banner" style={{ fontSize: 12 }}>
-                  {selectedNodeExec.error_message}
+                <div className="mb-3 flex items-start gap-1.5 rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-2 text-xs text-rose-700">
+                  <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                  <span>{selectedNodeExec.error_message}</span>
                 </div>
               )}
 
@@ -366,25 +413,29 @@ export function RunDetailPage() {
               )}
             </div>
           )}
-        </aside>
+        </Card>
       </div>
 
-      {/* Lower section: NiiVue 2D/3D synchronized viewer + Metrics & downloads panel */}
-      <div className="run-viewer-section">
-        <div className="run-viewer-main">
-          <div className="layer-selector-bar">
-            <button type="button" onClick={applyDefaultOverview}>
-              默认全览（CT + 最终掩码 + STL）
-            </button>
+      {/* Lower section: layer control + dark NiiVue viewport + white MetricsPanel */}
+      <div className="grid grid-cols-1 items-start gap-4 xl:grid-cols-[minmax(0,1fr)_350px]">
+        <div className="min-w-0 space-y-2.5">
+          <Card className="flex flex-wrap items-center gap-2 px-3 py-2">
+            <Button variant="secondary" size="xs" onClick={applyDefaultOverview}>
+              <Layers className="h-3.5 w-3.5 text-sky-600" />
+              默认全览
+            </Button>
 
-            <label className="toolbar-field">
-              <span>背景 CT</span>
+            <div className="hidden h-4 w-px bg-slate-200 sm:block" />
+
+            <label className="flex items-center gap-1.5 text-[11px] text-slate-500">
+              <span className="font-medium whitespace-nowrap">背景</span>
               <select
                 value={baseVolumeArtifactId ?? ""}
                 onChange={(e) => {
                   userTouchedLayersRef.current = true;
                   setBaseVolumeArtifactId(e.target.value || null);
                 }}
+                className="mono max-w-[200px] rounded-md border border-slate-200 bg-slate-50 px-2 py-1 text-[11px] font-medium text-slate-800 focus:border-sky-500 focus:bg-white focus:outline-none"
               >
                 <option value="">无</option>
                 {ctChoices.map((c) => (
@@ -395,16 +446,17 @@ export function RunDetailPage() {
               </select>
             </label>
 
-            <label className="toolbar-field">
-              <span>掩码层</span>
+            <label className="flex items-center gap-1.5 text-[11px] text-slate-500">
+              <span className="font-medium whitespace-nowrap">掩码</span>
               <select
                 value={maskArtifactId ?? ""}
                 onChange={(e) => {
                   userTouchedLayersRef.current = true;
                   setMaskArtifactId(e.target.value || null);
                 }}
+                className="mono max-w-[165px] rounded-md border border-slate-200 bg-slate-50 px-2 py-1 text-[11px] font-medium text-slate-800 focus:border-sky-500 focus:bg-white focus:outline-none"
               >
-                <option value="">不叠加掩码</option>
+                <option value="">不叠加</option>
                 {maskChoices.map((c) => (
                   <option key={c.artifact.id} value={c.artifact.id}>
                     {c.label}
@@ -413,16 +465,17 @@ export function RunDetailPage() {
               </select>
             </label>
 
-            <label className="toolbar-field">
-              <span>STL 网格</span>
+            <label className="flex items-center gap-1.5 text-[11px] text-slate-500">
+              <span className="font-medium whitespace-nowrap">网格</span>
               <select
                 value={meshArtifactId ?? ""}
                 onChange={(e) => {
                   userTouchedLayersRef.current = true;
                   setMeshArtifactId(e.target.value || null);
                 }}
+                className="mono max-w-[155px] rounded-md border border-slate-200 bg-slate-50 px-2 py-1 text-[11px] font-medium text-slate-800 focus:border-sky-500 focus:bg-white focus:outline-none"
               >
-                <option value="">不叠加网格（清空）</option>
+                <option value="">清空网格</option>
                 {meshChoices.map((c) => (
                   <option key={c.artifact.id} value={c.artifact.id}>
                     {c.label}
@@ -430,7 +483,7 @@ export function RunDetailPage() {
                 ))}
               </select>
             </label>
-          </div>
+          </Card>
 
           <NiiVueViewer
             baseVolumeArtifactId={baseVolumeArtifactId}

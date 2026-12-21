@@ -10,19 +10,28 @@ import {
   type Edge,
 } from "@xyflow/react";
 import {
+  AlertCircle,
+  CheckCircle2,
+  MousePointerClick,
+  Play,
+  Save,
+  SlidersHorizontal,
+} from "lucide-react";
+import {
   apiClient,
   extractErrorMessage,
   type OperatorSpecRead,
   type TemplateRead,
 } from "../api/client";
+import { Button } from "../components/ui/Button";
 import { DagCanvas } from "../features/pipeline/DagCanvas";
 import {
   dagToFlow,
   flowToDag,
   getPortArtifactType,
+  OUT_HANDLE_PREFIX,
   stripHandlePrefix,
   validateDagBeforeSubmit,
-  OUT_HANDLE_PREFIX,
 } from "../features/pipeline/dagValidation";
 import { NodeParamForm } from "../features/pipeline/NodeParamForm";
 import { OperatorPalette } from "../features/pipeline/OperatorPalette";
@@ -125,7 +134,6 @@ export function WorkbenchPage() {
     [volumesQuery.data?.items],
   );
 
-  // Deduplicate templates by template_key keeping the latest version as representative.
   const templateGroups = useMemo(() => {
     const map = new Map<string, TemplateRead>();
     for (const t of templatesQuery.data?.items ?? []) {
@@ -149,7 +157,6 @@ export function WorkbenchPage() {
     [operatorMap, setNodes, setEdges],
   );
 
-  // Select default READY volume once loaded.
   useEffect(() => {
     if (selectedVolumeId || readyVolumes.length === 0) return;
     if (paramVolumeId && readyVolumes.some((v) => v.id === paramVolumeId)) {
@@ -159,7 +166,6 @@ export function WorkbenchPage() {
     }
   }, [readyVolumes, paramVolumeId, selectedVolumeId]);
 
-  // One-time initial DAG load: prioritize fromRunId > templateId > first preset template.
   useEffect(() => {
     if (initializedRef.current || operatorMap.size === 0) return;
 
@@ -346,14 +352,16 @@ export function WorkbenchPage() {
   const currentDagForSave = useMemo(() => flowToDag(nodes, edges), [nodes, edges]);
 
   return (
-    <div className="workbench-page">
-      <div className="workbench-toolbar">
-        <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
-          <label className="toolbar-field">
-            <span>目标病例</span>
+    <div className="workbench-layout">
+      {/* Light clean toolbar */}
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 bg-white px-4 py-2.5">
+        <div className="flex flex-wrap items-center gap-3">
+          <label className="flex items-center gap-2 text-xs text-slate-500">
+            <span className="font-medium">目标病例</span>
             <select
               value={selectedVolumeId}
               onChange={(e) => setSelectedVolumeId(e.target.value)}
+              className="mono rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs font-medium text-slate-800 focus:border-sky-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-sky-500/15"
             >
               {readyVolumes.length === 0 && <option value="">无可用 READY 病例</option>}
               {readyVolumes.map((vol) => {
@@ -369,11 +377,14 @@ export function WorkbenchPage() {
             </select>
           </label>
 
-          <label className="toolbar-field">
-            <span>模板</span>
+          <div className="hidden h-5 w-px bg-slate-200 sm:block" />
+
+          <label className="flex items-center gap-2 text-xs text-slate-500">
+            <span className="font-medium">SOP 模板</span>
             <select
               value={selectedTemplateKey}
               onChange={(e) => handleSelectTemplateKey(e.target.value)}
+              className="rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs font-medium text-slate-800 focus:border-sky-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-sky-500/15"
             >
               {templateGroups.map((t) => (
                 <option key={t.template_key} value={t.template_key}>
@@ -385,11 +396,12 @@ export function WorkbenchPage() {
           </label>
 
           {selectedTemplateKey && (versionsQuery.data?.length ?? 0) > 0 && (
-            <label className="toolbar-field">
-              <span>版本</span>
+            <label className="flex items-center gap-2 text-xs text-slate-500">
+              <span className="font-medium">版本</span>
               <select
                 value={selectedTemplateId}
                 onChange={(e) => handleSelectTemplateVersion(e.target.value)}
+                className="mono rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs font-medium text-slate-800 focus:border-sky-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-sky-500/15"
               >
                 {(versionsQuery.data ?? []).map((ver) => (
                   <option key={ver.id} value={ver.id}>
@@ -402,9 +414,10 @@ export function WorkbenchPage() {
           )}
         </div>
 
-        <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-          <button
-            type="button"
+        <div className="flex items-center gap-2">
+          <Button
+            variant="secondary"
+            size="sm"
             disabled={nodes.length === 0}
             onClick={() => {
               const errs = validateDagBeforeSubmit(nodes, edges, operatorMap);
@@ -416,38 +429,46 @@ export function WorkbenchPage() {
               setSaveModalOpen(true);
             }}
           >
+            <Save className="h-3.5 w-3.5" />
             保存新版本模板
-          </button>
+          </Button>
 
-          <button
-            type="button"
-            className="primary"
-            disabled={triggerRunMutation.isPending || !selectedVolumeId || nodes.length === 0}
+          <Button
+            variant="primary"
+            size="sm"
+            loading={triggerRunMutation.isPending}
+            disabled={!selectedVolumeId || nodes.length === 0}
             onClick={() => triggerRunMutation.mutate()}
           >
-            {triggerRunMutation.isPending ? "正在提交..." : "▶ 触发重建"}
-          </button>
+            <Play className="h-3.5 w-3.5 fill-current" />
+            {triggerRunMutation.isPending ? "正在提交..." : "触发重建"}
+          </Button>
         </div>
       </div>
 
+      {/* Inline status / error strip */}
       {errorBanner && (
-        <div className="error-banner" style={{ margin: "8px 16px 0", whiteSpace: "pre-line" }}>
-          {errorBanner}
+        <div className="flex items-start gap-2 border-b border-rose-200 bg-rose-50 px-4 py-2 text-xs text-rose-700 whitespace-pre-line">
+          <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+          <span>{errorBanner}</span>
         </div>
       )}
       {noticeText && !errorBanner && (
-        <div className="info-banner" style={{ margin: "8px 16px 0" }}>
-          {noticeText}
+        <div className="flex items-center gap-2 border-b border-sky-100 bg-sky-50/70 px-4 py-1.5 text-xs text-sky-800">
+          <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-sky-600" />
+          <span>{noticeText}</span>
         </div>
       )}
 
-      <div className="workbench-body">
+      {/* 3-pane workbench */}
+      <div className="workbench-grid">
         <OperatorPalette
           operators={operatorsQuery.data ?? []}
           onAddOperator={handleAddOperator}
         />
 
-        <div className="workbench-canvas">
+        {/* Dark diagnostic React Flow viewport */}
+        <div className="min-h-0 min-w-0 bg-[#0b0f17]">
           <DagCanvas
             nodes={nodes}
             edges={edges}
@@ -461,31 +482,43 @@ export function WorkbenchPage() {
           />
         </div>
 
-        <aside className="workbench-inspector">
-          <div className="panel-heading">节点参数检查器</div>
+        {/* Clean light parameter inspector */}
+        <aside className="thin-scroll overflow-y-auto border-l border-slate-200 bg-white p-4">
+          <div className="mb-3 flex items-center gap-1.5 border-b border-slate-100 pb-2.5 text-xs font-semibold text-slate-900">
+            <SlidersHorizontal className="h-3.5 w-3.5 text-sky-600" />
+            节点参数检查器
+          </div>
+
           {!selectedNode && (
-            <div style={{ fontSize: 13, color: "var(--muted)", lineHeight: 1.6 }}>
-              请在画布中点击任意算子节点，此处将根据后端 Pydantic JSON Schema 动态渲染中文参数表单。
-              <div style={{ marginTop: 12, fontSize: 12 }}>
-                <strong>操作提示：</strong>
-                <ul style={{ paddingLeft: 18, marginTop: 6 }}>
-                  <li>拖曳左侧端口圆点可建立连线（自动校验类型与成环）</li>
-                  <li>选中算子节点或连线按 Delete / Backspace 可删除</li>
-                  <li>volume_source 为唯一源节点，不可删除</li>
+            <div className="space-y-3 text-xs leading-relaxed text-slate-500">
+              <div className="flex flex-col items-center rounded-xl border border-dashed border-slate-200 bg-slate-50/60 px-4 py-6 text-center">
+                <MousePointerClick className="mb-2 h-6 w-6 text-slate-300" />
+                <div className="font-medium text-slate-700">未选中节点</div>
+                <p className="mt-1 m-0 text-[11px] text-slate-400">
+                  点击画布中任意算子节点，此处将由后端 JSON Schema 动态渲染中文参数表单
+                </p>
+              </div>
+
+              <div className="rounded-lg border border-slate-100 bg-slate-50/70 p-3 text-[11px] text-slate-500">
+                <div className="mb-1.5 font-semibold text-slate-700">操作提示</div>
+                <ul className="m-0 list-disc space-y-1 pl-4">
+                  <li>拖曳端口圆点连线（自动校验类型与防环）</li>
+                  <li>选中算子节点或连线按 Delete 可删除</li>
+                  <li>
+                    <code className="mono text-slate-700">volume_source</code> 为唯一源节点，不可删除
+                  </li>
                 </ul>
               </div>
             </div>
           )}
 
           {selectedNode && selectedNode.type === "volume_source" && (
-            <div className="card" style={{ padding: 12 }}>
-              <div style={{ fontWeight: 700, marginBottom: 4 }}>原始 CT 体数据（源节点）</div>
-              <div className="mono" style={{ fontSize: 12, color: "var(--muted)", marginBottom: 8 }}>
-                id: {selectedNode.id}
-              </div>
-              <p style={{ fontSize: 12, color: "var(--muted)", lineHeight: 1.5, margin: 0 }}>
-                运行时自动绑定目标病例的 <code className="mono">raw</code>（RAS+ HU 体数据）产物。固定输出端口{" "}
-                <code className="mono">volume: CT_VOLUME_HU</code>，不可删除。
+            <div className="rounded-xl border border-sky-100 bg-sky-50/50 p-3.5">
+              <div className="text-sm font-semibold text-slate-900">原始 CT 体数据（源节点）</div>
+              <div className="mono mt-0.5 text-[11px] text-sky-700">id: {selectedNode.id}</div>
+              <p className="mt-2 m-0 text-xs leading-relaxed text-slate-600">
+                运行时自动绑定目标病例的 <code className="mono font-medium">raw</code>（RAS+ HU 体数据）产物。固定输出端口{" "}
+                <code className="mono font-medium">volume: CT_VOLUME_HU</code>，不可删除。
               </p>
             </div>
           )}
@@ -494,7 +527,11 @@ export function WorkbenchPage() {
             const opData = selectedNode.data as OperatorNodeData;
             const spec = opData.operatorSpec ?? operatorMap.get(opData.operatorId);
             if (!spec) {
-              return <div className="error-banner">未知算子：{opData.operatorId}</div>;
+              return (
+                <div className="rounded-lg border border-rose-200 bg-rose-50 p-3 text-xs text-rose-700">
+                  未知算子：{opData.operatorId}
+                </div>
+              );
             }
             return (
               <NodeParamForm
@@ -521,7 +558,9 @@ export function WorkbenchPage() {
           onSaved={(created) => {
             setSelectedTemplateKey(created.template_key);
             setSelectedTemplateId(created.id);
-            setNoticeText(`已发布模板「${created.name}」v${created.version}（key: ${created.template_key}）`);
+            setNoticeText(
+              `已发布模板「${created.name}」v${created.version}（key: ${created.template_key}）`,
+            );
           }}
         />
       )}
