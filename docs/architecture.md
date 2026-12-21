@@ -1,7 +1,7 @@
-# MedRecon Studio：临床影像质控、三维重建与辅助诊疗平台 — 系统架构与数据设计说明书（v3.0）
+# MedRecon Studio：临床影像质控、三维重建与辅助诊疗平台 — 系统架构与数据设计说明书（v3.1 · 正式封版）
 
 > [!IMPORTANT]
-> **版本演进说明**：本架构由已验收封版的 **v2.5 底座（第 1~3 周全部测试与浏览器 E2E 通过）** 经正式决策 **[ADR-006](adr/006-clinical-platform-expansion.md)** 受控演进而来。演进严守**“零推翻已验证引擎与调度底座、全部业务扩展向后兼容增量叠加”**原则：第 1~3 周已通过验证的 `medrecon-engine`、PostgreSQL 行锁调度、双队列 Celery、RAS+ 坐标约定与 NiiVue 0.46 渲染内核保持 100% 不变。
+> **封版声明（v3.1）**：本架构于 **2026-12-21 正式封版**（Git 标签 `docs-v3.1-sealed`）。封版后不再扩充需求边界；后续开发严格按第 7 章里程碑推进（若因实测证据须调整契约，先补 ADR 再改动）。本架构由已验收的 **v2.5 底座（第 1~3 周全部测试与 E2E 通过）** 经 **[ADR-006](adr/006-clinical-platform-expansion.md)** 向后兼容演进而来，`medrecon-engine`、PG 行锁调度、双队列 Celery、RAS+ 坐标约定与 NiiVue 0.46 渲染内核保持 100% 不变。
 
 ### v3.0 相对 v2.5 的扩展摘要（依据 ADR-006）
 
@@ -163,15 +163,42 @@ sequenceDiagram
 - **二次锁防僵尸覆盖 & 无 Beat 超时对账**：`execute_node` 落盘前二次加锁核验 `node.status == "RUNNING"` 且 Run 未取消，否则丢弃临时文件；对账由 `advance_run`、API 启动 lifespan 与 `GET /runs/{id}` 的 30 s Redis 节流键三点触发。
 - **同 SOP 批量跑批（`batches`）**：`POST /batches` 接收 `template_id`（或 DAG）与 `volume_ids[]`，校验全部病例权限与 `READY` 状态后，在单事务中为每个病例创建独立 `PipelineRun`（绑定同一 `batch_id`），分别投递 `advance_run`，复用全部现有调度、缓存与容错逻辑，零新增队列机制。
 
-### 4.5 临床评估、规则建议引擎、质控审阅与协同会诊
-- **结构化临床评估与规则参考建议（`clinical_records`）**：
-  - 借鉴真实医院辅助诊断工作台的一屏协同思路，并修正“分析结果未持久化”缺陷：用户在临床记录中填写结构化评估字段（解剖部位、临床分级/伤情评分、关键解剖关注点、自由临床分析结论），后端 `clinical_rule_engine.py` 结合**重建几何指标（体积/表面积/水密性/面片数）+ 评估分级 + 部位分类字典**同步生成结构化临床参考建议（含明确免责声明），并持久化存入 `clinical_records.reference_plan`（预留外部 LLM 异步通道字段，默认纯规则引擎毫秒级可用）。
+### 4.5 临床评估、双通道智能诊疗建议、质控审阅与全局浮动在线会诊
+- **结构化临床评估与“规则 + LLM API”双通道智能诊疗建议（`clinical_records`）**：
+  - 借鉴真实医院辅助诊断工作台的一屏协同思路，并修正“分析结果未持久化”缺陷：用户在临床记录中填写结构化评估表单（支持可切换专科量表，如创伤分级量表——即刻致命伤单项否决 + AVPU/SBP/HR/RR 自动计算 Ⅰ~Ⅴ 级伤情，或胸部骨骼术前评估表）与自由临床分析结论。
+  - **双通道并行输出并持久化至 `clinical_records.reference_plan`**：
+    - **右栏 · 规则引擎即时通道（始终可用，`< 50 ms`）**：`clinical_rule_engine.py` 结合重建几何指标（体积/表面积/水密性/面片数）、评估分级与部位分类字典即时生成结构化参考方案（`rule_plan`）与明确免责声明。
+    - **左栏 · LLM API 智能建议通道（可插拔增强）**：经 `llm_adapter.py` 对接任意 **OpenAI 兼容接口**（如 Qwen API、DeepSeek 或本地 Ollama，`LLM_BASE_URL` / `LLM_API_KEY` / `LLM_MODEL` 从 `.env` 读取），自动拼接脱敏影像摘要、几何指标、评估量表结果（及可选知识库检索片段）生成深度诊疗参考文本（`llm_plan`、`llm_status: "IDLE|PENDING|SUCCEEDED|FAILED|DISABLED"`）；未配置密钥或网络超时时**自动优雅降级**，不阻塞主流程。
 - **质控审阅与制审分离（`review_tasks` + `review_comments`）**：
   - 技师对 `SUCCEEDED` Run 提审指派 `REVIEWER`（支持多轮 `round_no`）；
   - 医师在 NiiVue 阅片器中点击十字线自动捕获 RAS 毫米坐标，登记结构化缺陷批注（`defect_type`、`severity`、`ras_coords`、`content`、可选截图）；
   - 签收通过（`APPROVED`）时后端强校验 **`current_user.id != run.triggered_by`**（`ADMIN` 紧急兜底除外），通过后自动同步更新 `pipeline_runs.review_status` 与 `clinical_records.status` 并发送站内通知。
-- **病例图文协同会诊流（`consultation_messages`）**：
-  - 支持按具体临床记录（`scope_type="RECORD"`）、科室项目（`"PROJECT"`）或院内会诊群（`"GROUP"`）发送文本、截图引用或图片附件（图片经 `StorageBackend` 鉴权存取）；前端打开讨论面板时每 `3 s` 轮询拉取增量消息，无需引入 WebSocket。
+- **全局浮动在线聊天窗口与协同会诊流（`consultation_messages`）**：
+  - **会话形态**：同时支持 **院内会诊群**（`scope_type="GROUP"`）、**1v1 专家私聊**（`scope_type="DIRECT"`，复用 `target_user_id` + 通讯录列表）、**病例讨论**（`"RECORD"`）与 **科室项目讨论**（`"PROJECT"`）；
+  - **交互形态**：除独立“远程会诊”页与诊疗台 Tab 外，在全局右下角提供**可随时拉开/收起的浮动在线聊天抽屉**（显示未读红点，支持群聊/私聊快速切换、文本、`Ctrl+V` 剪贴板粘贴/上传图片、引用病例 Run/截图快照；60 s 语音条作为低成本可选增强）；
+  - **通信机制**：仍严守 ADR-005（PostgreSQL 唯一状态源 + 打开面板时 `3 s` 增量轮询，不引入 WebSocket/WebRTC 运维风险）。
+
+### 4.5.1 成熟平台增强模块（已正式纳入 v3.1 规划，Phase C 分批落地）
+以下模块均复用既有技术栈（FastAPI + PostgreSQL + React/Tailwind/NiiVue），**不引入任何新重型中间件**：
+1. **三维模型资产库 / 标准解剖样例库**（对标数字人样例库）：归档优秀定稿 STL 与教学标准模型，支持分类标签、独立 3D 预览、版本说明与下载；
+2. **一键快捷重建台**：面向临床/初级技师的简化入口（选病例 + 选部位预设 + 核心滑块直接发起重建，隐藏 DAG 画布，底层复用同一套 Run 与缓存机制）；
+3. **报告与交付中心**：集中汇总所有已生成的离线 HTML、Word `.docx` 与打包交付物，支持跨病例检索、预览与重下（联动导出台账）；
+4. **AI 模型与推理插件中心**：集中展示已注册算法算子、LLM API 健康探针与 ONNX / 外部 AI 推理模型卡（版本、启用状态与单病例试算沙盒）；
+5. **临床知识库与 RAG 指南**（AI-Native 升级）：维护科室诊疗规范 Markdown/PDF，支持可选 `pgvector` 向量检索为 LLM 通道提供带出处的引用依据；
+6. **科室公告栏**：管理员发布系统维护、新 SOP 上线与质控要求通知，工作台顶部醒目展示；
+7. **专科临床评估量表库**：支持切换“创伤急救分级量表（即刻致命伤单项否决 + AVPU/SBP/HR/RR 自动计算 Ⅰ~Ⅴ 级）”与“胸部骨骼术前评估表”，并自动拼装为高质量 LLM Prompt；
+8. **完整个人中心（`/profile`）与帮助术语中心（`/help`）**：
+   - 个人中心整合 **基本资料与改密、我的申请单/任务、个人阅片偏好（默认窗宽窗位/掩码配色/通知开关）、星标收藏（常用病例与 SOP 模板）、近期登录安全记录（直接复用 `audit_logs` 登录记录筛选，零新表）及活跃会话管理（基于 `users.token_valid_after` 实现“退出所有设备”与管理员“强制下线”）**；
+   - 帮助与术语中心内置 **3 步上手引导、医学影像术语速查（复用 `docs/domain-glossary.md`）、阅片快捷键表与临床免责声明**（零后端接口，纯静态高质感页面）。
+9. **v3.1 封版补齐的 6 项临床协作与合规细节**：
+   - **审阅单转派 / 移交**：原指派 `REVIEWER` 或 `ADMIN` 可将 `PENDING_REVIEW` / `IN_REVIEW` 审阅单转派给另一位 `REVIEWER` 并推站内通知；
+   - **加急单 SLA 超时预警**：标记 `priority="URGENT"` 的申请单超过 `system_settings["urgent_sla_hours"]`（默认 `4 h`）仍未完成处理，工作台待办自动标红置顶提醒；
+   - **聊天 `@提及` 通知与 2 分钟内撤回**：发送消息解析 `@username` 自动向目标用户写站内通知；发送者 `120 s` 内可撤回误发消息（置 `recalled_at`，保留审计记录，前端显示“该消息已撤回”）；
+   - **导出报告防外泄水印**：HTML（CSS 平铺背景层）与 Word `.docx`（页眉/背景水印文字）自动叠加 `内部临床参考 · {导出人} · {时间}` 半透明水印；
+   - **批量导入用户 CSV & 备份状态展示**：`ADMIN` 支持上传 CSV 批量创建科室账号并逐行返回成功/失败详情；运维看板读取 `system_settings["last_backup_status"]` 展示最近一次数据库/存储备份时间与结果；
+   - **受鉴权内网直达链接 / 二维码**：为病例与定稿 Run 生成内网直达二维码（前端渲染 QR），查房/术前讨论扫码直达对应阅片页，**仍严格经过登录认证与项目白名单校验**。
+
+> **明确不纳入本期的功能（封版范围红线）**：① 独立绩效/排班/积分 OA；② 自由自助注册与手机短信找回；③ 自由拖拽仪表盘与多语言 i18n；④ 独立自由网盘；⑤ 全局命令搜索（`Ctrl+K`）；⑥ 病例全生命周期时间线（Timeline）。
 
 ### 4.6 4 角色层级 RBAC、项目白名单与安全防线
 - **4 角色层级模型（NIST RBAC1）**：`ADMIN` > `RESEARCHER` / `REVIEWER` > `CLINICIAN`（`REVIEWER` 继承 `CLINICIAN` 提单与查看定稿能力，独占医学质控签收权；`users.role` 保持单列）。
@@ -357,10 +384,12 @@ erDiagram
 ```
 
 > 其余 8 张核心表（`users`、`volumes`、`pipeline_templates`、`pipeline_runs`、`node_executions`、`artifacts`、`evaluation_comparisons`、`audit_logs`）详见 `0001_initial_schema.py` 及下述增量列：
-> - `users` 新增：`display_name`、`department`、`avatar_storage_key`（`role` 枚举扩展支持 `CLINICIAN`）；
+> - `users` 新增：`display_name`、`department`、`avatar_storage_key`、`preferences`（JSONB：默认窗宽窗位/掩码配色/通知开关）、`token_valid_after`（可空时间戳，用于“退出所有设备”与管理员“强制下线”即时使旧 JWT 失效；`role` 枚举扩展支持 `CLINICIAN`）；
+> - `consultation_messages` 含：`recalled_at`（可空时间戳，支持 2 分钟内撤回）、`mentions`（JSONB 用户 ID 列表，触发 `@提及` 站内通知）；
 > - `volumes` 新增：`project_id`（默认指向 `default` 项目）、`patient_id`（可空）、`category_id`（可空）、`anatomy_region`、`clinical_purpose`、`priority`（默认 `'NORMAL'`）、`tags`（JSONB），状态扩展 `PENDING_DEID_REVIEW`、`REJECTED`；
 > - `pipeline_templates` 新增：`description`、`is_active`（默认 `True`）、`tags`（JSONB）；
-> - `pipeline_runs` 新增：`batch_id`（可空 FK）、`review_status`（默认 `'NONE'`）。
+> - `pipeline_runs` 新增：`batch_id`（可空 FK）、`review_status`（默认 `'NONE'`）；
+> - **Phase C 增量扩展表（随 `0004` 按批启用）**：`model_assets`（三维模型资产库）、`ai_model_cards`（ONNX/外部推理模型卡）、`knowledge_docs`（临床知识库与可选 `pgvector` 切片）、`announcements`（科室公告栏）、`user_favorites`（个人中心星标收藏，复合主键 `user_id + resource_type + resource_id`）。个人登录记录直接复用 `audit_logs`，SLA 阈值与最近备份状态直接存 `system_settings`，不建冗余表。
 
 ---
 
@@ -424,5 +453,5 @@ Medrecon-studio/
 | **Week 1–3（已完成）** | 几何验证 + 引擎/调度底座 + 前端编排与 3D 阅片 | 9 Must 算子、2 预设、双队列缓存调度、React Flow + RJSF + NiiVue + Tailwind v4 浅色医疗风 | `engine` 21/21、`backend` 20/20、Docker 双 Worker 实跑与 7 页浏览器 E2E 全绿 |
 | **Week 4a（核心闭环收尾）** | 补齐 v1.0-Core 剩余核心闭环 | PG 单源取消（`CANCELLING`）与重跑、GT Dice/IoU 对比与叠色、血缘图、截图上传与同步离线 HTML/Word 报告、DICOM 脱敏与 `dicom_deid.zip`、用户管理与审计日志 | 取消/重跑/GT 对比集成测试全绿；离线 HTML 与 `.docx` 报告打开无裂图；虚构 PHI 脱敏零明文残留 |
 | **Week 4b（临床平台大改 Phase A）** | 落地成熟医院业务骨架与导航重构 | `0002` 迁移（`projects`、`project_members`、`patients`、`clinical_categories`、`clinical_records` + 4 角色 `CLINICIAN`）；左侧分组导航栏 + 顶栏项目切换；**角色化工作台与 ECharts 统计看板**；患者/分类字典/临床申请单与规则引擎参考建议持久化 | `PRIVATE` 项目非成员访问返 `403`，默认 `SHARED` 零破坏；工作台 ECharts 看板实时反映数据库统计；Week 1–3 全量测试持续全绿 |
-| **Week 5a（临床平台大改 Phase B）** | 补齐质控审阅、协同会诊与运营治理 | `0003` 迁移（`review_tasks`、`review_comments`、`consultation_messages`、`batches`、`notifications`、`system_settings`）；DICOM 脱敏复核放行门禁；**临床质控审阅（RAS 坐标批注 + SoD 制审分离 + 打回返工）**；病例图文协同会诊流；同 SOP 批量跑批、CSV 汇总导出、回收站恢复、个人改密与管理员运维看板 | 完整跑通“临床提单 → 技师脱敏放行/重建提审 → 质控医师批注打回 → 技师缓存重跑再提审 → 质控签收（SoD 拦截自审）→ 临床导出含签核结论报告”闭环 |
-| **Week 5b–6（生产交付与答辩）** | 全栈容器化、CI、压测与答辩彩排 | 生产 `docker-compose.yml`（Nginx `512m` + 全栈容器）、GitHub Actions CI、`--scale worker_compute=2` 扩容演练、完整 5 分钟答辩剧本与 PPT 彩排 | 干净环境 `docker compose up -d` 一次跑通全链路临床验收剧本 |
+| **Week 5a（临床平台大改 Phase B）** | 补齐质控审阅、全局在线聊天、双通道 AI 与运营治理 | `0003` 迁移（`review_tasks`、`review_comments`、`consultation_messages`、`batches`、`notifications`、`system_settings`）；DICOM 脱敏复核放行门禁；**临床质控审阅（RAS 坐标批注 + SoD 制审分离 + 打回返工）**；**全局浮动在线聊天窗口（会诊群 + 1v1 私聊 + 粘贴截图）**；**规则 + LLM API 双通道智能诊疗建议**；同 SOP 批量跑批、CSV 汇总导出、回收站恢复、个人改密与管理员运维看板 | 完整跑通“临床提单 → 技师脱敏放行/重建提审 → 双通道建议生成（LLM 未配自动降级规则）→ 质控医师批注打回与私聊沟通 → 技师缓存重跑再提审 → 质控签收（SoD 拦截自审）→ 临床导出含签核结论报告”闭环 |
+| **Week 5b–6（Phase C 落地、生产交付与答辩）** | 全栈容器化、CI、落地已纳入的增强页与答辩彩排 | 生产 `docker-compose.yml`（Nginx `512m` + 全栈容器）、GitHub Actions CI、`--scale worker_compute=2` 扩容演练；落地**个人中心增强（偏好/收藏/登录记录）、帮助术语中心、专科评估量表库**，并按 `0004` 迁移依次上线**科室公告、一键快捷重建台、报告交付中心、三维模型资产库、AI 模型插件中心、临床知识库 RAG**；完整 5 分钟答辩剧本与 PPT 彩排 | 干净环境 `docker compose up -d` 一次跑通全链路临床验收剧本 |

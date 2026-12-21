@@ -41,15 +41,18 @@
 | `GET /auth/me` | ✅ | 全员 | 获取当前用户信息与角色 |
 | `PATCH /auth/me` | 🧩 | 全员 | 更新昵称、科室、头像（`avatar_storage_key`） |
 | `POST /auth/change-password` | 🧩 | 全员 | 校验旧密码后自主改密 |
+| `POST /auth/logout-all` | 🧩 | 全员 | 更新本人 `token_valid_after`，即时注销全部已签发会话 |
 | `GET /users` | 🔜 | `ADMIN` | 分页与按用户名/角色/状态检索用户 |
 | `POST /users` | 🔜 | `ADMIN` | 新建用户（支持 4 角色：`ADMIN/RESEARCHER/REVIEWER/CLINICIAN`） |
+| `POST /users/import-csv` | 🧩 | `ADMIN` | 上传 CSV 批量创建科室账号，逐行校验并返回成功/失败清单 |
 | `PATCH /users/{id}` | 🔜 | `ADMIN` | 修改角色、启停账号（即时生效）、修改资料 |
 | `POST /users/{id}/reset-password` | 🧩 | `ADMIN` | 管理员重置用户密码并记审计 |
+| `POST /users/{id}/force-logout` | 🧩 | `ADMIN` | 管理员强制踢出异常账号（刷新 `token_valid_after`） |
 
 ### 2.2 角色化工作台、统计看板与站内通知
 | 方法与路径 | 状态 | 允许角色 | 说明 |
 | :--- | :---: | :--- | :--- |
-| `GET /dashboard/summary` | 🧩 | 全员 | 按角色与可选 `project_id` 返回待办清单（待审阅/待放行/待返工/申请进度）与核心 KPI 卡 |
+| `GET /dashboard/summary` | 🧩 | 全员 | 按角色与可选 `project_id` 返回待办清单（含加急 `SLA 超时` 标识）与核心 KPI 卡 |
 | `GET /dashboard/analytics` | 🧩 | 全员 | ECharts 2×2 统计数据：分类分布、近 7/30 天趋势、质控通过率与缺陷分布、缓存命中率与耗时节省 |
 | `GET /notifications` | 🧩 | 全员 | 分页查看本人站内通知（支持 `?unread_only=true`） |
 | `GET /notifications/unread-count` | 🧩 | 全员 | 顶栏铃铛 30 s 轻量轮询未读数 |
@@ -78,7 +81,7 @@
 | `POST /clinical-records` | 🧩 | 全员 | 发起临床重建申请单（默认状态 `REQUESTED`，绑定 `volume_id` 时同步更新状态） |
 | `GET /clinical-records/{id}` | 🧩 | 全员 | 临床记录聚合详情（关联患者、影像、主 Run、评估表单、规则建议、最新审阅与讨论计数） |
 | `PATCH /clinical-records/{id}` | 🧩 | `ADMIN/RESEARCHER/REVIEWER/CLINICIAN` | 更新临床评估 `clinical_assessment`、`findings_markdown`、绑定 `volume_id`/`primary_run_id` |
-| `POST /clinical-records/{id}/generate-plan` | 🧩 | `ADMIN/RESEARCHER/REVIEWER/CLINICIAN` | 触发后端 `clinical_rule_engine` 结合重建几何指标与评估分级生成并持久化 `reference_plan` |
+| `POST /clinical-records/{id}/generate-plan` | 🧩 | `ADMIN/RESEARCHER/REVIEWER/CLINICIAN` | 触发**双通道智能诊疗建议**（请求体 `channel: "rule" \| "llm" \| "both"`）：右栏内置规则引擎即时生成 `rule_plan`，左栏可选调用 OpenAI 兼容 LLM API 生成 `llm_plan`（未配 Key 或超时优雅降级），结果一并持久化至 `reference_plan` |
 
 ### 2.5 病例影像、GT 与门禁一（脱敏复核放行）
 | 方法与路径 | 状态 | 允许角色 | 说明 |
@@ -127,8 +130,14 @@
 | `GET /reviews/{id}` | 🧩 | 全员 | 审阅详情（含 Run、关联临床记录、全部缺陷批注与历史轮次） |
 | `POST /reviews/{id}/comments` | 🧩 | `ADMIN/REVIEWER` | 添加结构化缺陷批注（`defect_type`、`severity`、`ras_coords`、`content`、可选截图） |
 | `POST /reviews/{id}/decide` | 🧩 | `ADMIN/REVIEWER` | 提交审阅决定：`APPROVED`（签收定稿，**强制校验 SoD：`current_user.id != run.triggered_by`**，除非 `ADMIN`）或 `REWORK_REQUIRED`（打回返工，必填 `decision_note`） |
-| `GET /consultations/messages` | 🧩 | 全员 | 按 `scope_type`（`RECORD/PROJECT/GROUP`）、`scope_id`、`after_id` 增量拉取消息（3 s 轮询） |
-| `POST /consultations/messages` | 🧩 | 全员 | 发送文本、引用快照或上传图片附件（强校验项目白名单） |
+| `POST /reviews/{id}/transfer` | 🧩 | `ADMIN` / 原指派 `REVIEWER` | 将待审阅单转派/移交给另一位启用中的 `REVIEWER` 并推送站内通知 |
+| `GET /consultations/contacts` | 🧩 | 全员 | 获取院内在线聊天通讯录（可发起 1v1 私聊的启用账号列表 + 所属科室/角色 + 各会话未读计数） |
+| `GET /consultations/conversations` | 🧩 | 全员 | 返回当前用户可见会话列表（院内会诊群、1v1 私聊、有权限的项目/病例讨论及最近消息摘要） |
+| `GET /consultations/messages` | 🧩 | 全员 | 按 `scope_type`（`GROUP/DIRECT/RECORD/PROJECT`）、`scope_id`/`target_user_id`、`after_id` 增量拉取消息（3 s 轮询；`DIRECT` 校验仅为收发双方） |
+| `POST /consultations/messages` | 🧩 | 全员 | 发送文本（自动解析 `@username` 写站内通知）、引用快照或粘贴/上传图片附件（强校验项目白名单与 `DIRECT` 对象有效性） |
+| `POST /consultations/messages/{id}/recall` | 🧩 | 消息发送者 | **2 分钟内撤回误发消息**（置 `recalled_at` 保留审计痕迹；超时返 `409 RECALL_WINDOW_EXPIRED`） |
+| `POST /consultations/mark-read` | 🧩 | 全员 | 标记指定群聊/私聊会话消息已读 |
+| `GET /volumes/{id}/share-link` & `GET /runs/{id}/share-link` | 🧩 | 全员（守项目白名单） | 返回受鉴权保护的内网直达 URL（前端据此渲染二维码，扫码仍需登录与权限核验） |
 
 ### 2.9 回收站、审计台账、系统配置与运维监控
 | 方法与路径 | 状态 | 允许角色 | 说明 |
@@ -138,7 +147,20 @@
 | `GET /audit-logs` | 🔜 | `ADMIN` | 全局审计日志与导出台账（支持 `?action_prefix=EXPORT_`、`?user_id=`、时间范围筛选） |
 | `GET/PATCH /settings` | 🧩 | 全员读公开字典；`ADMIN` 写 | 维护系统参数字典（窗宽窗位预设、医院/科室抬头、上传限额说明） |
 | `GET /healthz` | ✅ | 公开 | 探测 PostgreSQL、Redis 与 `STORAGE_ROOT` 可写性 |
-| `GET /ops/overview` | 🧩 | `ADMIN` | 运维看板数据：组件健康、Redis `LLEN q_default / q_compute` 队列深度、近 24h 失败任务清单、存储目录已用空间 |
+| `GET /ops/overview` | 🧩 | `ADMIN` | 运维看板数据：组件健康、Redis `LLEN q_default / q_compute` 队列深度、近 24h 失败任务清单、存储目录已用空间及**最近一次数据库/存储备份时间与状态** |
+| `POST /ops/backup-record` | 🧩 | `ADMIN`（或备份脚本密钥） | 登记最近一次备份执行结果与时间（存入 `system_settings["last_backup_status"]`） |
+
+### 2.10 个人中心增强与 Phase C 成熟平台扩展端点
+| 方法与路径 | 状态 | 允许角色 | 说明 |
+| :--- | :---: | :--- | :--- |
+| `GET/PATCH /auth/me/preferences` | 🧩 | 全员 | 读写本人阅片偏好（默认窗宽窗位、掩码配色、通知开关） |
+| `GET /auth/me/login-history` | 🧩 | 全员 | 本人近期登录时间、IP 与失败记录（复用 `audit_logs`） |
+| `GET/POST/DELETE /favorites` | 🧩 | 全员 | 星标收藏管理（病例 / SOP 模板） |
+| `GET/POST/PATCH /model-library` | 🧩 | 全员读；`ADMIN/RESEARCHER` 写 | 三维模型资产库 / 标准解剖样例库归档与 3D 预览 |
+| `GET/POST/PATCH /ai-models` & `GET /ai-models/{id}/health` | 🧩 | 全员读；`ADMIN` 写 | ONNX / 外部 AI 推理模型卡管理与探针状态 |
+| `GET/POST /knowledge-docs` & `POST /knowledge-docs/search` | 🧩 | 全员读/检；`ADMIN/RESEARCHER` 写 | 临床知识库指南管理与可选 `pgvector` RAG 检索 |
+| `GET/POST/PATCH /announcements` | 🧩 | 全员读；`ADMIN` 写 | 科室公告栏管理与工作台展示 |
+| `GET/POST /assessment-scales` | 🧩 | 全员读；`ADMIN` 写 | 专科临床评估量表模板（如创伤 Ⅰ~Ⅴ 级、胸部术前评估） |
 
 ---
 

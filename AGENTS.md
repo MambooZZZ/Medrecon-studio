@@ -1,12 +1,12 @@
-# AGENTS.md — MedRecon Studio AI 协作规范（v3.0）
+# AGENTS.md — MedRecon Studio AI 协作规范（v3.1 封版）
 
-本文件是所有 AI 编程会话的硬约束。核心依据：[docs/architecture.md](docs/architecture.md)（v3.0，经 [ADR-006](docs/adr/006-clinical-platform-expansion.md) 受控演进）、[docs/srs.md](docs/srs.md)（v2.0）、[docs/api-contract.md](docs/api-contract.md) 与 [docs/ui-ux-design-spec.md](docs/ui-ux-design-spec.md)。若规范与文档冲突，以最新 ADR 与架构文档为准，并先停下提醒用户确认。
+本文件是所有 AI 编程会话的硬约束。核心依据：[docs/architecture.md](docs/architecture.md)（**v3.1 正式封版**，标签 `docs-v3.1-sealed`，经 [ADR-006](docs/adr/006-clinical-platform-expansion.md) 受控演进）、[docs/srs.md](docs/srs.md)（v2.1 封版）、[docs/api-contract.md](docs/api-contract.md) 与 [docs/ui-ux-design-spec.md](docs/ui-ux-design-spec.md)。若规范与文档冲突，以最新 ADR 与架构文档为准，并先停下提醒用户确认。
 
 ## 0. 工作方式与演进纪律
 
 - 按“规格 → 接口 → 单测 → 实现”推进；每个模块完成后必须附带真实测试证据。
 - 每次任务在 `docs/ai-workflow-log.md` 追加一条：`任务 → 提示词要点 → 产出 → 发现的问题 → 修正 → 测试证据`。
-- **严守边界、不得擅自引入 v2.0 院外/重型技术**：本期禁止引入 MRI、Three.js/GLB、MinIO、WebSocket/SSE、WebRTC、Refresh Token、物理 GC、多序列自动拆分、常驻本地大模型进程。
+- **严守封版边界、不得擅自扩大范围**：禁止引入本期排除项（MRI、Three.js/GLB、MinIO、WebSocket/SSE、WebRTC、Refresh Token、物理 GC、多序列自动拆分、常驻本地大模型进程、绩效 OA、自由自助注册+短信找回、i18n/自由拖拽看板、独立网盘、全局搜索 `Ctrl+K`、病例时间线 Timeline）。
 - **向后兼容迁移红线**：严禁修改已落地的 `0001_initial_schema.py`；v3.0 业务表统一通过增量 Alembic 迁移（`0002` / `0003`）引入，新列一律可空或带默认值；不传 `project_id` 时自动归入预置 `default (SHARED)` 项目，**Week 1–3 全量测试必须零修改持续全绿**。
 - 如需在 v3.0 规划之外再新增表、状态、Redis 键或队列，须先停下说明理由并补 ADR。
 
