@@ -16,10 +16,10 @@ datasets:
     gt_filename: coronacases_001_lung_mask.nii.gz
     format: NIFTI
     modality: CT
-    url: https://zenodo.org/records/3757476
-    sha256: ""
-    gt_url: ""
-    gt_sha256: ""
+    url: https://huggingface.co/datasets/MedOtter/covid19-ct-seg/resolve/main/coronacases_001.nii.gz
+    sha256: 767bcab81d6b082fe63f7cde66e65f5ae451c61e245769abff535ae63c07f2e7
+    gt_url: https://huggingface.co/datasets/MedOtter/covid19-ct-seg/resolve/main/Lung_and_Infection_Mask/coronacases_001.nii.gz
+    gt_sha256: 789fd7a881d92961e4eb6fd4e6b08eb364ec39d115add893bf77d050cacb1e60
     seed_default: false
     license: Non-commercial academic (CC BY 4.0 / Zenodo 3757476)
-    notes: Week 4 GT Dice benchmark candidate. Use raw coronacases_001~010 real HU volumes and Lung_Mask (1=left, 2=right) only.
+    notes: Real HU CT & Lung_and_Infection_Mask (1=left lung, 2=right lung, 3=infection; union >0 = full bilateral lung) from Zenodo 3757476 mirror.

@@ -317,3 +317,30 @@
     1. `CR-20261223-8CAF` 右侧「质控协同讨论流」`GET` 200、`POST` 201，消息即时显示并标注「王质控主任 · 质控审阅员」；
     2. Run `0fecf4b1` 点击「导出 Word 报告 (.docx)」：`POST ?format=docx` 201、`GET /artifacts/91e8308c/file` 200（`40,394 B`），归档栏展示 `Word 质控报告 (91e8308c)`；
     3. `/evaluations` 点击「导出 CSV 汇总」：`GET /evaluations/export.csv` 200（`text/csv; charset=utf-8`）。
+
+
+## 2026-12-23 · 阶段 5b–6：生产容器编排、GitHub Actions CI、Dashboard SQL 下沉与 `coronacases_001` GT 基准（`v1.0-release`）
+
+- **任务**：按经确认的阶段 5b–6 实施计划，完成生产 Docker Compose + Nginx 编排、GitHub Actions CI 流水线、`dashboard_service.py` SQL 聚合下沉优化、`coronacases_001` 真实 CT GT 量化基准、生产全栈扩容/故障隔离/浏览器 E2E 验收以及全套文档定稿与 `v1.0-release` 打标。
+- **提示词要点**：Nginx 宿主机端口采用 `${MEDRECON_HTTP_PORT:-8080}:80`；允许经本机代理/镜像拉取 `coronacases_001` 真实 CT 与 GT 掩码；严禁修改 `engine/medrecon_engine/` 与 `0001`–`0003` 迁移。
+- **产出**：
+  - **WP-1 生产容器编排与 Nginx**：新增 `.dockerignore`、`deploy/Dockerfile.frontend`（`node:20-alpine` → `nginx:1.27-alpine` 多阶段构建）、`deploy/nginx/default.conf`（`client_max_body_size 512m`、`proxy_request_buffering off`、`/api/` 反代 + 客户端 IP 透传 + SPA 回退 + 安全响应头）、`deploy/docker-compose.yml`（`postgres`、`redis` 仅内网；一次性 `migrate` 幂等迁移与种子；`api` + `worker_default` + 可扩容 `worker_compute` + `nginx` `${MEDRECON_HTTP_PORT:-8080}:80`；共享镜像减少 50% 重复构建）；微调 `deploy/Dockerfile.backend`（拷贝 `scripts/`、预建 `/data` 归属 `appuser`、`PYTHONPATH`）与 `deploy/Dockerfile.worker` 及 `.env.example`。
+  - **WP-2 GitHub Actions CI**：新增 `.github/workflows/ci.yml`，含 `engine-tests`、`backend-tests`（PG 16 + Redis 7 + `alembic upgrade head`）、`frontend-build` 与 `compose-validate` 4 个并行 Job。
+  - **WP-3 Dashboard SQL 聚合下沉**：重构 `backend/app/services/dashboard_service.py`，将 `get_dashboard_summary` 与 `get_dashboard_analytics` 全部下沉至 PostgreSQL `GROUP BY` / `FILTER` / `date_trunc` / `JSONB` 聚合与 `LIMIT` Top-N 查询，同时修复待办超 5 条时 `pending_tasks_count` 截断问题；新增 `backend/tests/test_phase5b_dashboard_sql.py` 覆盖多角色、私有项目隔离、时间窗裁剪、算子缓存省时与 `O(1)` SQL 语句数断言（≤ 10 条）。
+  - **WP-4 `coronacases_001` GT 量化基准**：新增可复现评测脚本 `scripts/run_gt_benchmark.py`（零改动 `engine/medrecon_engine/`）；获取公开数据集 `coronacases_001.nii.gz`（88.89 MiB）与 `coronacases_001_lung_mask.nii.gz`（1.27 MiB，`Lung_and_Infection_Mask`），将真实 `sha256`/`gt_sha256` 固化至 `datasets/manifest.yaml` 并产出量化报告 `data/benchmarks/coronacases_001/coronacases_001_benchmark.json`。
+  - **WP-5 文档定稿**：同步更新 `docs/deployment-and-ops.md`、`docs/test-plan.md`、`docs/defense-qa.md` 与本日志。
+- **发现的问题**：
+  1. 本机系统代理 `127.0.0.1:7897` 对海外节点 TLS 握手超时，且开启 Fake-IP 导致 Docker 构建容器内 DNS 将清华 PyPI/npmmirror 解析至 `127.128.0.200` 引发 `Connection refused`。
+  2. Docker Hub 及部分海外重定向镜像源（DaoCloud R2 / 1ms.run CloudFront）受代理分流影响拉取 EOF。
+- **修正**：
+  1. 数据集下载使用 `httpx.Client(trust_env=False)` 直连 `hf-mirror.com` 25 秒稳定拉完并经字节数与 SHA-256 核验；
+  2. 基础镜像 `nginx:1.27-alpine` 与 `node:20-alpine` 经华为云 SWR 国内镜像源拉取并打标准官方标签（不污染 Dockerfile）；
+  3. 经公共 DNS `223.5.5.5` 解析清华 PyPI 与 npmmirror 真实 IPv4，构建时通过 `--add-host` 绕过 Fake-IP 顺利编完 3 个生产镜像，并将排障方案写入 `docs/deployment-and-ops.md`。
+- **测试证据**：
+  - 红线校验：`git diff engine/ backend/alembic/versions/` 为空（零修改）。
+  - `pytest engine/tests -v`：**27 passed**。
+  - `pytest backend/tests -v`：**39 passed**（原 37 项 + 新增 `test_phase5b_dashboard_sql.py` 2 项全绿）。
+  - `frontend`：`npm run typecheck && npm run build` 退出码 `0`（Docker 内多阶段构建亦退出码 `0`）。
+  - **`coronacases_001` 真实 CT 基准（`512×512×301`，`0.8105×0.8105×1.0 mm`，`ct_lung_recon` 预设）**：离线总耗时 **`51.78 s`**，双肺全前景 **3D Dice = `0.9629`**、**3D IoU = `0.9285`**、体积 GT `3319.69 cm³` vs Pred `3462.00 cm³`（`+142.31 cm³` / `+4.29%`），网格 `1,015,756 → 300,000` 面，表面积 `2541.28 cm²`。
+  - **生产 Docker Compose 扩容与故障隔离演练**：`docker compose -f deploy/docker-compose.yml config -q` 退出码 `0`；冷启动 22 s 自动完成 `0001→0003` 迁移与 4 角色/2 预设种子；`--scale worker_compute=2` 正常拉起双计算节点；`stop worker_compute` 期间 `http://127.0.0.1:8080/api/v1/healthz` 仍返 `200 {"status":"ok","checks":{"postgres":"ok","redis":"ok","storage":"ok"}}`；`start worker_compute` 即刻恢复。
+  - **生产 Nginx 入口（`http://127.0.0.1:8080`）浏览器 E2E（`0` 控制台错误、`0` WebGL 错误、`0` 异常 4xx·5xx）**：完整走通 `admin`（`/dashboard` + `/admin/ops` 全绿）→ `clinician`（`PAT-PROD-001` + 加急委托 `CR-20261223-5623`）→ `researcher`（上传 `mock_phi_prod_e2e.zip` 门禁一放行 + `ct_bone_recon` 重建 `9/9` + 截图存档 + 离线 HTML & Word `.docx` `155,896 B` 导出 + 质控预检 + 门禁二提审）→ `reviewer`（RAS 坐标批注 `10.50, -5.00, 12.00` + 签收定稿 + 讨论流留痕 + `/batches`/`/evaluations`/`/help` 巡检）。

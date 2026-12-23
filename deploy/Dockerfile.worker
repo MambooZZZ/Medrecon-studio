@@ -8,7 +8,8 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     HOME=/tmp \
     XDG_CACHE_HOME=/tmp/.cache
 
-RUN groupadd -g 1000 appuser && useradd -m -u 1000 -g 1000 appuser
+RUN groupadd -g 1000 appuser && useradd -m -u 1000 -g 1000 appuser \
+    && mkdir -p /data && chown -R 1000:1000 /data
 
 WORKDIR /app
 COPY engine /app/engine
@@ -16,5 +17,7 @@ COPY backend /app/backend
 
 RUN pip install --upgrade pip \
     && pip install "/app/engine[ingest]" "/app/backend"
+
+ENV PYTHONPATH=/app/engine:/app/backend
 
 USER appuser

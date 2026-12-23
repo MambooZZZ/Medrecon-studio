@@ -66,22 +66,36 @@
 
 ---
 
-## 4. 全栈生产级一键部署（Phase B 待落地）
+## 4. 全栈生产级一键部署（已落地并实测验证）
 
-> **当前状态说明**：仓库 `deploy/` 目录目前仅包含 `docker-compose.dev.yml`、`Dockerfile.backend`、`Dockerfile.worker`；以下 `deploy/docker-compose.yml` 与 `deploy/nginx/default.conf` 为 Phase B 计划交付物，尚未创建。
+仓库 `deploy/` 目录已包含完整生产编排与镜像定义：`docker-compose.yml`、`Dockerfile.backend`、`Dockerfile.worker`、`Dockerfile.frontend`、`nginx/default.conf` 及根目录 `.dockerignore`。
 
-目标拓扑包含 6 个服务：`nginx`（`:80` 静态站 + `/api/` 反代）、`api`（FastAPI + Uvicorn）、`worker_default`（`q_default`）、`worker_compute`（`q_compute -c 1`）、`postgres`（PG 16）、`redis`（Redis 7）。
+拓扑包含 6 个常驻服务 + 1 个一次性初始化服务（`name: medrecon-prod`，默认不向宿主机暴露 PostgreSQL/Redis 端口，仅通过 Nginx 统一入口 `${MEDRECON_HTTP_PORT:-8080}:80` 对外提供服务）：
+- `postgres`（PG 16 Alpine，`pg_isready` 探针，内网）
+- `redis`（Redis 7 Alpine + AOF，`redis-cli ping` 探针，内网）
+- `migrate`（一次性服务，依赖 PG/Redis 健康后顺序执行 `alembic upgrade head`、`seed_users.py`、`seed_presets.py`）
+- `api`（FastAPI + Uvicorn `:8000`，非 root `appuser`，`/api/v1/healthz` 探针，`--proxy-headers`）
+- `worker_default`（`q_default -c 2`，非 root `appuser`）
+- `worker_compute`（`q_compute -c 1`，非 root `appuser`，不固定容器名以支持横向扩容）
+- `nginx`（多阶段 `node:20-alpine` → `nginx:1.27-alpine`，映射 `${MEDRECON_HTTP_PORT:-8080}:80`）
 
-### Nginx 关键防踩坑配置（待写入 `deploy/nginx/default.conf`）
+### Nginx 关键防踩坑配置（`deploy/nginx/default.conf`）
 ```nginx
 client_max_body_size 512m;      # 防止上传 CTChest / DICOM Zip 触发 413
 proxy_request_buffering off;    # 大文件流式透传，不爆 Nginx 临时盘
 proxy_read_timeout 300s;        # 兼容大文件流式下载与同步报告生成
 ```
 
-### 横向扩容与故障隔离演练命令（生产 Compose 落地后执行）
+### 一键启动、横向扩容与故障隔离演练命令（已实测通过）
 ```powershell
+# 1. 校验配置并启动全栈（生产 Linux 可在 .env 设 MEDRECON_HTTP_PORT=80）
+docker compose -f deploy/docker-compose.yml config -q
 docker compose -f deploy/docker-compose.yml up -d --build
+
+# 2. 验证 Nginx 入口全链路探针
+curl http://127.0.0.1:8080/api/v1/healthz
+
+# 3. 横向扩容计算 Worker 与故障隔离演练（停计算节点期间 Web/API 仍 200 ok）
 docker compose -f deploy/docker-compose.yml up -d --scale worker_compute=2
 docker compose -f deploy/docker-compose.yml stop worker_compute
 docker compose -f deploy/docker-compose.yml start worker_compute
@@ -106,7 +120,7 @@ docker compose -f deploy/docker-compose.yml start worker_compute
 
 | 现象 | 常见原因 | 解决方案 |
 | :--- | :--- | :--- |
-| 构建镜像报 `auth.docker.io` / PyPI 超时 | BuildKit 并发拉取或容器内无法访问外网 PyPI | 先手动 `docker pull python:3.12-slim`；开发期依赖已在镜像中就绪时利用 `docker-compose.dev.yml` 源码挂载 |
+| 构建镜像报 `auth.docker.io` / PyPI 超时或 `Connection refused` | BuildKit 并发拉取失败，或 Windows 本机代理 Fake-IP（如 `127.128.x.x`）穿透至容器 DNS | 可通过国内云镜像预拉基础镜像并打标准标签；`docker build` 时加 `--add-host pypi.tuna.tsinghua.edu.cn:<真实IP>` 绕开 Fake-IP |
 | 宿主机 API 看不到 Worker 写出的文件 | `.env` 中 `STORAGE_ROOT` 与 `../data/storage:/data` 不一致 | 统一设 `STORAGE_ROOT=./data/storage` 并重启 API 与 Worker |
 | 生产环境上传大文件报 `413` | Nginx 默认 `client_max_body_size` 仅 1 MB | 在 `deploy/nginx/default.conf` 中设为 `512m` 并重载 Nginx |
 | WSL2 挂载目录报 `PermissionError` | 容器以 `root` 写出目录导致宿主机普通用户无权写 | 确认 `.env` 已配置 `HOST_UID=1000`/`HOST_GID=1000` 且容器运行 `appuser` |

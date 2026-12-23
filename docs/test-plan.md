@@ -10,7 +10,7 @@
 | :--- | :--- | :---: | :--- |
 | **L1：算子与几何黄金单测** | `pytest engine/tests -v`（纯离线合成体数据，零 DB/网络） | `< 10 s` | 坐标系与仿射变换、确定性 NIfTI、STL `SPACE=RAS` 头、9 个算子、DAG 静态校验、CLI 离线执行、DICOM 脱敏、3D 评测、AST 分层卫生 |
 | **L2：后端真实 PG + Redis 集成测试** | `pytest backend/tests -v`（独立测试库 `medrecon_test` + Redis） | `< 15 s` | 认证与实时吊销、4 角色 RBAC、私有项目白名单隔离、并发汇聚防重派、缓存命中与失效、协作式取消、超时对账与二次锁防僵尸、脱敏与 HTML 报告、质控预检引擎 |
-| **L3：真实 CT 精度交叉验证** | `scripts/spike_coords.py` + `medrecon_engine run` + **3D Slicer 5.12.4** | 按需 | `CT-chest.nrrd`（已验证）与 `coronacases_001`（待补录真实 `sha256` 与 `Lung_Mask` Dice 基线） |
+| **L3：真实 CT 精度交叉验证** | `scripts/spike_coords.py` + `scripts/run_gt_benchmark.py` + **3D Slicer 5.12.4** | 按需 | `CT-chest.nrrd`（3D Slicer 交叉核对）与 `coronacases_001`（`Lung_and_Infection_Mask` 真实 3D Dice **`0.9629`** / IoU **`0.9285`**） |
 | **L4：前端契约与构建检查** | `npm run gen:api && npm run typecheck && npm run build` | `< 15 s` | OpenAPI → TS 类型零漂移与生产包零报错构建 |
 | **L5：浏览器端到端验收** | 混合环境或生产 `docker compose up -d`（Chrome/Edge 1440×900） | 每阶段末 | 模拟 4 角色全流程，确认 `0` 控制台/WebGL 错误、`0` 异常 4xx/5xx |
 
@@ -26,7 +26,12 @@
    - Docker 双队列端到端（第 2 周 `smooth_1.iterations 10 → 15`）：全量 **`56.70 s`** → 缓存复用 **`7.27 s`**（7/9 节点 `0 ms`）；
    - 前端工作台“载入改参再跑”（第 3 周 `smooth_1.iterations 10 → 18`）：缓存复用 **`8.20 s`**（7/9 节点 `0 ms`）；
    - NiiVue 0.46 与 3D Slicer 5.12.4 交叉核对截图归档于 `docs/assets/`。
-3. **后端 PG + Redis 集成测试（`backend/tests`）**：`31 passed`（含原 20 项并发/死锁/缓存/超时/僵尸锁 + Phase 4a `TC-C01~C06` + Phase 4b `TC-B01/B02/B03/B06/B08`）。
+3. **`coronacases_001`（COVID-19-CT-Seg / Zenodo 3757476）真实 CT GT 量化基准**（`scripts/run_gt_benchmark.py --dataset coronacases_001`，零改动算子内核）：
+   - 输入规格：`512×512×301`，spacing `0.8105×0.8105×1.0 mm`（原始 `LAS` → 入库规范 `RAS+`），`sha256` 已固化于 `datasets/manifest.yaml`；
+   - `ct_lung_recon` 预设离线耗时：**`51.78 s`**（8 节点纯 CPU）；
+   - 双肺全前景（GT 标签 `1+2+3 > 0`）：**3D Dice = `0.9629`**、**3D IoU = `0.9285`**、物理体积 **`3319.69 cm³`（GT） vs `3462.00 cm³`（Pred）**（差值 `+142.31 cm³` / `+4.29%`）；
+   - 重建网格：原始 `1,015,756` 面 → 抽稀 **`300,000` 面**，表面积 `2541.28 cm²`，`is_watertight=false`（亦印证质控预检对非水密自动告警的工程价值）。
+4. **后端 PG + Redis 集成测试（`backend/tests`）**：**`39 passed`**（原 20 项并发/死锁/缓存/超时/僵尸锁 + Phase 4a `TC-C01~C06` + Phase 4b `TC-B01/B02/B03/B06/B08` + Phase 5a `FIX-1~4`/`TC-B04/B05/B07/B09`/通知/账户安全/讨论流/Word `.docx`/CSV + Phase 5b Dashboard SQL 聚合下沉与 `O(1)` 查询次数断言）。
 
 ---
 
@@ -51,23 +56,26 @@
 | `TC-B06` | 离线质控预检与持久化 | ① `recon_qc_precheck`（`PRINT_3D` + 非水密 + 层厚预警 + 面数超限）；② `benchmark_protocol`（声明有 GT 但无对比记录）；③ 历史 `trauma_triage` 记录重算 | ① 判 `BLOCK` 并持久化；② 判 `PARTIAL`；③ 自动规范为 `recon_qc_precheck` 并带提示，无急救抢救文案 |
 | `TC-B08` | 登录限流与元数据维护 | 连续 6 次错误密码；分类启停；模板 `PATCH` 元数据 | 第 6 次返 `429 LOGIN_RATE_LIMITED`；分类/模板启停生效 |
 
-### 3.3 Phase B（待实施 · `0003` 迁移）
+### 3.3 Phase 5a–5b（已通过 · `0003` 迁移与生产容器交付）
 | 用例编号 | 模块 | 验证场景 | 预期结果 |
 | :--- | :--- | :--- | :--- |
 | `TC-B04` | 门禁一脱敏放行 | 上传 DICOM 进入 `PENDING_DEID_REVIEW`，未放行直接 `POST /runs`；确认放行后再发起 | 未放行返 `409 DEID_REVIEW_REQUIRED`；放行后转 `READY` 正常重建 |
-| `TC-B05` | 门禁二质控与 SoD | 技师自审本人 Run；`REVIEWER` 填 RAS 坐标批注打回返工再签收 | 自审返 `403/409 SOD_VIOLATION`；打回必填原因；签收结论同步写入报告 |
-| `TC-B07` | 批量跑批与回收站 | 1 模板 × 3 病例发起 Batch；软删后于回收站恢复 | 汇总计数准确；恢复后无唯一索引冲突 |
-| `TC-B09` | 审阅转派与加急 SLA | `REVIEWER` 转派待审单；造超 SLA 时长 `URGENT` 委托单 | 新审阅员立即可见；工作台标红 `SLA 超时`（SLA 小时数从 `system_settings` 读取） |
+| `TC-B05` | 门禁二质控与 SoD | 技师自审本人 Run；`REVIEWER` 填 RAS 坐标批注打回返工再签收 | 自审返 `409 SOD_VIOLATION`；打回必填原因；签收结论同步写入 HTML & Word 报告 |
+| `TC-B07` | 批量跑批与回收站 | 1 模板 × 3 病例发起 Batch（含失败重跑）；软删后于回收站恢复 | 汇总计数准确；恢复后无唯一索引冲突 |
+| `TC-B09` | 审阅转派与加急 SLA | `REVIEWER` 转派待审单；造超 SLA 时长 `URGENT` 委托单；通知与账户安全 | 新审阅员立即可见；工作台标红 `SLA 超时`（SLA 小时数从 `system_settings` 读取）；改密/全端下线即时吊销 |
+| `OPT-A/D` | 讨论流、Word `.docx` 与 CSV | `RECORD/PROJECT` 范围质控讨论流 + 防 PHI；导出 Word `.docx` 报告与 UTF-8 BOM 评测 CSV | 讨论流权限与增量查询准确；`.docx` 嵌入截图/预检/签核；CSV 含 UTF-8 BOM 并写导出审计 |
+| `P5B-SQL` | Dashboard SQL 下沉 | `test_phase5b_dashboard_sql.py` 跨角色/私有项目/时间窗/算子缓存省时与 SQL 查询次数 | 数值完全准确、`pending_tasks_count` 无截断、`get_dashboard_analytics` 执行 `O(1)`（≤10 条）SQL |
 
 > 注：原 `TC-B10`（全站聊天 `@提及`/2 分钟撤回）、`TC-B11`（CSV 批量导入/二维码）随定位 A 收束已延后至 v2.0，不再作为本期门禁。
 
 ---
 
-## 4. 生产交付与 CI 门禁（待落地）
+## 4. 生产交付与 CI 门禁（已落地）
 
-当前仓库尚无 `.github/workflows/ci.yml`；计划于 Phase B 补齐 GitHub Actions 自动执行：
-1. `engine`: `pytest engine/tests -v`（离线秒级通过）；
-2. `backend`: 启动 PG 16 + Redis 7 Service → `alembic upgrade head` → `pytest backend/tests -v`；
-3. `frontend`: `npm ci && npm run typecheck && npm run build`。
+仓库已落地 `.github/workflows/ci.yml`，在 `push (main)` 与 `pull_request` 自动并行执行 4 个 Job：
+1. `engine-tests`：`pytest engine/tests -v`（27/27 纯离线通过）；
+2. `backend-tests`：PG 16 + Redis 7 Service → `alembic upgrade head`（`0001 → 0003` 全链验证）→ `pytest backend/tests -v`（39/39 全绿）；
+3. `frontend-build`：`npm ci && npm run typecheck && npm run build`；
+4. `compose-validate`：`docker compose -f deploy/docker-compose.yml config -q`。
 
-最终演示前须在**干净环境**跑通 `deploy/docker-compose.yml` 全栈剧本，并补齐 `datasets/manifest.yaml` 中 `coronacases_001` 真实 CT 的 GT Dice 基准记录。
+生产全栈（`deploy/docker-compose.yml` + Nginx `:8080`）已完成冷启动、`--scale worker_compute=2` 横向扩容、停计算节点故障隔离演练及四角色浏览器端到端回归（`0` 控制台/WebGL/异常 4xx·5xx），且 `datasets/manifest.yaml` 已固化 `coronacases_001` 真实 CT & GT `sha256` 与 `0.9629` 3D Dice 基准。

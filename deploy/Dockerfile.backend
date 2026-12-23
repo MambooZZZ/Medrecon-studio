@@ -6,14 +6,18 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     PIP_NO_CACHE_DIR=1 \
     PIP_INDEX_URL=${PIP_INDEX_URL}
 
-RUN groupadd -g 1000 appuser && useradd -m -u 1000 -g 1000 appuser
+RUN groupadd -g 1000 appuser && useradd -m -u 1000 -g 1000 appuser \
+    && mkdir -p /data && chown -R 1000:1000 /data
 
 WORKDIR /app
 COPY engine /app/engine
 COPY backend /app/backend
+COPY scripts /app/scripts
 
 RUN pip install --upgrade pip \
     && pip install "/app/engine[ingest]" "/app/backend"
+
+ENV PYTHONPATH=/app/engine:/app/backend
 
 USER appuser
 EXPOSE 8000

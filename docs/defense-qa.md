@@ -14,7 +14,7 @@
 
 ### 3. 为什么设计 4 个角色？如何防止越权和自己审自己？
 **答**：按真实协作分工设计 4 个角色（保留数据库枚举兼容）：`ADMIN`（管理员）、`RESEARCHER`（重建技师，上传/编排/重建/评测）、`REVIEWER`（质控审阅员，核验阅片与后续门禁二签收）、`CLINICIAN`（需求发起方，如临床或课题成员，建档脱敏受试者、发起委托单并查看授权结果）。  
-所有接口每次请求查库核验 `is_active` / 最新 `role` / `token_valid_after`；私有项目通过 `ensure_project_access` 强制白名单隔离（非成员直连返 `403` 并记审计）；Phase B 门禁二签收将强制校验制审分离（SoD：`reviewed_by != run.triggered_by`）。
+所有接口每次请求查库核验 `is_active` / 最新 `role` / `token_valid_after`；私有项目通过 `ensure_project_access` 强制白名单隔离（非成员直连返 `403` 并记审计）；门禁二签收已强校验制审分离（SoD：`current_user.id != run.triggered_by`，违者返 `409 SOD_VIOLATION`，仅 `ADMIN` 应急兜底并写审计）。
 
 ### 4. 为什么要做成 Redis + Celery 双队列异步架构？
 **答**：单次 CT 三维重建耗时 30~60 秒以上，同步 HTTP 会阻塞和超时。我们按**控制面（`q_default`，毫秒级 DAG 推进）与计算面（`q_compute`，CPU 密集算子，固定 `-c 1` 防 OOM）**隔离两类队列，确保计算满载时调度与页面操作丝毫不卡顿；并支持按需横向扩容计算节点（`worker_compute`）与超时自愈。
@@ -33,7 +33,7 @@
 **答**：三层客观证据链（见 [ADR-002](adr/002-ras-coordinates.md)）：
 1. **黄金几何单测**：半径 `20 mm` 球体在各向同性、各向异性（`0.7×0.7×2.5 mm`）和负行列式反射矩阵（`det=-1`）下，体积误差均 `< 2%`；
 2. **纯 `nibabel` 算子层 + 按轴预览公式**：避免 ITK（LPS / `z,y,x`）与 NIfTI（RAS+ / `i,j,k`）混用翻转，预览图中心偏差 `0.0 mm`；
-3. **跨工具实测**：`SPACE=RAS` 二进制 STL 已与 `raw.preview.nii.gz` 分别拖入 NiiVue 0.46 与 3D Slicer 5.12.4 交叉核对，方向与贴合度一致（截图存档在 `docs/assets/`）。同时如实记录：`CT-chest` 未清洗阈值骨网格因噪声碎块非流形接触会出现 `is_watertight_before=false`，所以系统保留掩码体素体积并允许 `volume_cm3` 为空、由质控预检对 `PRINT_3D` 非水密给出 `BLOCK` 阻断预警。
+3. **跨工具与真实 CT 公开 GT 实测**：`SPACE=RAS` 二进制 STL 已与 `raw.preview.nii.gz` 分别拖入 NiiVue 0.46 与 3D Slicer 5.12.4 交叉核对（截图存档在 `docs/assets/`）；在公开真实 CT 数据集 `coronacases_001`（Zenodo 3757476，`512×512×301`）上，内置 `ct_lung_recon` 纯 CPU 离线 `51.78 s` 达成 **3D Dice = `0.9629`、3D IoU = `0.9285`**（GT `3319.69 cm³` vs 预测 `3462.00 cm³`，误差 `+4.29%`）。同时如实记录：真实肺/骨网格局部碎块可能导致 `is_watertight=false`，系统保留掩码体素体积并允许网格体积为空、由质控预检对 `PRINT_3D` 非水密给出 `BLOCK` 阻断预警。
 
 ### 8. 为什么内容寻址缓存不会返回错误或过期结果？
 **答**：`cache_key` 覆盖 `operator_id`、`operator_version`、经 Pydantic 补全默认值后的规范化参数 JSON 与全部输入产物的 `sha256`；所有 `.nii.gz` 经 `DeterministicGzipFile(mtime=0)` 写出；命中前校验所属 Run/Volume 未软删且物理文件与预览文件均存在；规范强制算子行为变更必升 `version`。  
@@ -53,13 +53,13 @@
 
 ---
 
-## 二、5 分钟现场答辩演示剧本（定位 A · 如实区分当前已落地与 Phase B）
+## 二、5 分钟现场答辩演示剧本（定位 A · `v1.0-release` 全栈已落地）
 
 | 时间 | 角色与页面 | 演示动作与解说重点 |
 | :---: | :--- | :--- |
-| **0:00–0:45** | **管理员 (`admin`)** → `/dashboard`、`/admin/projects` | 展示工作台 KPI 与 2×2 ECharts 看板；亮出默认 `SHARED` 空间与 `PRIVATE` 白名单课题（非成员直连返 `403` 并写审计），说明 4 角色分工与定位 A 的取舍（砍掉了无关急救/OA 功能） |
-| **0:45–1:25** | **需求发起方 (`clinician`)** → `/patients`、`/clinical-records` | 建脱敏受试者（顺手演示输入手机号被 `400 PHI_INPUT_REJECTED` 拦截），发起“胸部骨骼 3D 打印验证”重建委托单；展示侧栏自动隐藏「重建工坊」与「系统治理」 |
-| **1:25–2:30** | **重建技师 (`researcher`)** → `/volumes` → `/workbench` | 上传虚构 PHI DICOM Zip 展示无明文 `deid_report`（日期负向偏移、私有标签清除、忽略辅助序列）并下载 `dicom_deid.zip`；进入编排工坊加载 `ct_bone_recon` 预设触发重建，演示 1 s 轮询与双队列隔离 |
-| **2:30–3:30** | **重建技师 (`researcher`)** → `/runs/:id` → `/clinical-records/:id` | 在 NiiVue 同坐标展示平滑 CT + 离散红膜掩码 + `SPACE=RAS` STL（对比 3D Slicer 5.12.4 截图）；回到委托核验台切「交付质控预检」勾选 `3D 打印` + `强制水密`，演示引擎基于**真实指标**产出 `BLOCK` / `WARN` / `PASS` 预警（以及「科研复现预检」检出缺 GT 评测） |
-| **3:30–4:20** | **重建技师 (`researcher`)** → `/workbench` → `/runs/:id` | 点击「载入改参再跑」仅调大 `smooth_1.iterations`——**7/9 上游节点秒级 `缓存命中 · 0 ms`**（耗时大幅缩短）；对比原 Run 展示血缘图跨 Run 缓存根来源 |
-| **4:20–5:00** | **技师 / 管理员** → `/evaluations`、报告导出、`/admin/audit` | 展示 3D Dice/IoU 双色叠图量化对比；一键生成带水印、Base64 截图、冻结参数快照与免责声明的**自包含离线 HTML 报告**；最后打开审计日志筛选 `EXPORT_*` 导出台账收尾（补充说明 Phase B 门禁一/二与生产 Compose 规划） |
+| **0:00–0:45** | **管理员 (`admin`)** → `/dashboard`、`/admin/projects`、`/admin/ops` | 展示 SQL 聚合下沉后的工作台 KPI 与 2×2 ECharts 看板；亮出 `SHARED` / `PRIVATE` 白名单课题隔离与 `/admin/ops` 生产容器健康（`postgres/redis/storage` 全绿 + 双队列深度 + 动态 SLA 参数字典） |
+| **0:45–1:25** | **需求发起方 (`clinician`)** → `/patients`、`/clinical-records` | 建脱敏受试者（顺手演示输入手机号被 `400 PHI_INPUT_REJECTED` 拦截），发起加急「胸部骨骼 3D 打印验证」委托单；展示侧栏按 RBAC 自动隐藏「重建工坊」与「系统治理」 |
+| **1:25–2:30** | **重建技师 (`researcher`)** → `/volumes` → `/workbench` → `/batches` | 上传虚构 PHI DICOM Zip 触发**门禁一**（`PENDING_DEID_REVIEW`），展示无明文 `deid_report` 并放行（未放行直连重建返 `409 DEID_REVIEW_REQUIRED`）；在工坊加载 `ct_bone_recon` 预设触发重建（可展示 1 模板 × 多病例批量跑批） |
+| **2:30–3:30** | **重建技师 (`researcher`)** → `/runs/:id` → `/clinical-records/:id` | 在 NiiVue 同坐标展示平滑 CT + 离散红膜掩码 + `SPACE=RAS` STL（对照 3D Slicer 截图与 `coronacases_001` 实测 3D Dice `0.9629`）；在委托页生成离线质控预检（`BLOCK`/`WARN`/`PASS`），一键**提审**（门禁二）并演示「载入改参再跑」7/9 节点 `0 ms` 缓存命中 |
+| **3:30–4:25** | **质控审阅员 (`reviewer`)** → `/reviews` → `/clinical-records/:id` | 演示技师自审被 SoD 拦截（`409 SOD_VIOLATION`）；审阅员在 NiiVue 拾取 `RAS (x,y,z) mm` 坐标批注、支持打回返工或**签收定稿**，并在病例质控讨论流留痕 |
+| **4:25–5:00** | **技师 / 管理员** → `/evaluations`、报告导出、`/admin/audit` | 展示 3D Dice/IoU 双色叠图量化对比与 UTF-8 BOM CSV 汇总导出；一键导出含 Base64 截图、预检与门禁二签核结论的**离线 HTML & Word (`.docx`) 报告**；最后打开审计日志筛选 `EXPORT_*` 台账收尾 |
