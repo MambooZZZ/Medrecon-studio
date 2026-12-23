@@ -13,7 +13,14 @@ from app.models.user import User
 from app.schemas.admin import UserCreate, UserUpdate
 from app.schemas.auth import UserRead
 from app.schemas.common import PaginatedResponse
-from app.services.user_service import create_user, list_users, update_user
+from app.schemas.governance import AdminResetPasswordRequest, SecurityActionResponse
+from app.services.user_service import (
+    create_user,
+    force_logout_user,
+    list_users,
+    reset_user_password,
+    update_user,
+)
 
 router = APIRouter(prefix="/users", tags=["users"])
 
@@ -56,6 +63,40 @@ def update_user_endpoint(
         db,
         target_user_id=user_id,
         payload=payload,
+        current_user=current_user,
+        ip_address=ip,
+    )
+
+
+@router.post("/{user_id}/reset-password", response_model=SecurityActionResponse)
+def reset_user_password_endpoint(
+    user_id: uuid.UUID,
+    payload: AdminResetPasswordRequest,
+    request: Request,
+    current_user: User = Depends(require_roles("ADMIN")),
+    db: Session = Depends(get_db),
+) -> SecurityActionResponse:
+    ip = request.client.host if request.client else None
+    return reset_user_password(
+        db,
+        target_user_id=user_id,
+        new_password=payload.new_password,
+        current_user=current_user,
+        ip_address=ip,
+    )
+
+
+@router.post("/{user_id}/force-logout", response_model=SecurityActionResponse)
+def force_logout_user_endpoint(
+    user_id: uuid.UUID,
+    request: Request,
+    current_user: User = Depends(require_roles("ADMIN")),
+    db: Session = Depends(get_db),
+) -> SecurityActionResponse:
+    ip = request.client.host if request.client else None
+    return force_logout_user(
+        db,
+        target_user_id=user_id,
         current_user=current_user,
         ip_address=ip,
     )

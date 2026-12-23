@@ -34,20 +34,27 @@ from app.services.project_service import (
     visible_project_condition,
 )
 from app.services.run_service import get_run_detail
+from app.services.setting_service import get_urgent_sla_hours
 from app.services.volume_service import get_volume_detail
 
 URGENT_SLA_HOURS = 4
 _SLA_TERMINAL_STATUSES = frozenset({"APPROVED", "DELIVERED", "CLOSED"})
 
 
-def is_record_sla_overdue(record: ClinicalRecord, now: datetime | None = None) -> bool:
+def is_record_sla_overdue(
+    record: ClinicalRecord,
+    now: datetime | None = None,
+    *,
+    sla_hours: float | None = None,
+) -> bool:
     if record.priority != "URGENT" or record.status in _SLA_TERMINAL_STATUSES:
         return False
     ref_now = now or datetime.now(UTC)
     created = record.created_at
     if created.tzinfo is None:
         created = created.replace(tzinfo=UTC)
-    return (ref_now - created) > timedelta(hours=URGENT_SLA_HOURS)
+    hours = sla_hours if sla_hours is not None and sla_hours > 0 else URGENT_SLA_HOURS
+    return (ref_now - created) > timedelta(hours=hours)
 
 
 def _generate_record_no() -> str:
@@ -95,6 +102,7 @@ def _enrich_records(db: Session, rows: list[ClinicalRecord]) -> list[ClinicalRec
     }
 
     now = datetime.now(UTC)
+    sla_hours = get_urgent_sla_hours(db)
     out: list[ClinicalRecordRead] = []
     for r in rows:
         pat_alias, pat_code = pat_map.get(r.patient_id, (None, None)) if r.patient_id else (None, None)
@@ -118,7 +126,7 @@ def _enrich_records(db: Session, rows: list[ClinicalRecord]) -> list[ClinicalRec
                 clinical_purpose=r.clinical_purpose,
                 priority=r.priority,
                 status=r.status,
-                sla_overdue=is_record_sla_overdue(r, now=now),
+                sla_overdue=is_record_sla_overdue(r, now=now, sla_hours=sla_hours),
                 clinical_assessment=r.clinical_assessment,
                 findings_markdown=r.findings_markdown,
                 reference_plan=r.reference_plan,
@@ -401,7 +409,8 @@ def update_clinical_record(
         resource_id=record.id,
     )
 
-    changes: dict[str, Any] = {}
+    # Validate all referenced entities, project permissions, and status transitions BEFORE mutating ORM state.
+    resolved_patient: Patient | None = None
     if payload.patient_id is not None:
         pat = db.execute(
             select(Patient).where(Patient.id == payload.patient_id, Patient.deleted_at.is_(None))
@@ -415,9 +424,15 @@ def update_clinical_record(
         ensure_project_access(
             db, current_user, pat.project_id, ip_address=ip_address, resource_type="patient", resource_id=pat.id
         )
-        record.patient_id = pat.id
-        changes["patient_id"] = str(pat.id)
+        if pat.project_id != record.project_id:
+            raise AppError(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                code="CROSS_PROJECT_REFERENCE",
+                message="所选受试者不属于当前项目空间",
+            )
+        resolved_patient = pat
 
+    resolved_category: ClinicalCategory | None = None
     if payload.category_id is not None:
         cat = db.get(ClinicalCategory, payload.category_id)
         if cat is None:
@@ -426,9 +441,9 @@ def update_clinical_record(
                 code="INVALID_CATEGORY",
                 message="指定的临床分类不存在",
             )
-        record.category_id = cat.id
-        changes["category_id"] = str(cat.id)
+        resolved_category = cat
 
+    resolved_volume: Volume | None = None
     if payload.volume_id is not None:
         vol = db.execute(
             select(Volume).where(Volume.id == payload.volume_id, Volume.deleted_at.is_(None))
@@ -442,11 +457,9 @@ def update_clinical_record(
         ensure_project_access(
             db, current_user, vol.project_id, ip_address=ip_address, resource_type="volume", resource_id=vol.id
         )
-        record.volume_id = vol.id
-        changes["volume_id"] = str(vol.id)
-        if record.status == "REQUESTED" and vol.status == "READY":
-            record.status = "IMAGING_READY"
+        resolved_volume = vol
 
+    resolved_run: PipelineRun | None = None
     if payload.primary_run_id is not None:
         run = db.execute(
             select(PipelineRun).where(
@@ -465,10 +478,43 @@ def update_clinical_record(
             ensure_project_access(
                 db, current_user, run_vol.project_id, ip_address=ip_address, resource_type="pipeline_run", resource_id=run.id
             )
-        record.primary_run_id = run.id
+        resolved_run = run
+
+    if payload.status is not None and payload.status != record.status:
+        if payload.status == "APPROVED":
+            raise AppError(
+                status_code=status.HTTP_403_FORBIDDEN,
+                code="STATUS_CHANGE_FORBIDDEN",
+                message="定稿状态（APPROVED）仅可由门禁二质控审阅签收触发，禁止通过编辑接口直接修改",
+            )
+        if current_user.role == "CLINICIAN" and payload.status in {"IN_REVIEW", "APPROVED", "DELIVERED"}:
+            raise AppError(
+                status_code=status.HTTP_403_FORBIDDEN,
+                code="STATUS_CHANGE_FORBIDDEN",
+                message="需求发起方无权直接将委托单置为审阅中、已定稿或已交付状态",
+            )
+
+    # All validations passed — now apply ORM mutations atomically.
+    changes: dict[str, Any] = {}
+    if resolved_patient is not None:
+        record.patient_id = resolved_patient.id
+        changes["patient_id"] = str(resolved_patient.id)
+
+    if resolved_category is not None:
+        record.category_id = resolved_category.id
+        changes["category_id"] = str(resolved_category.id)
+
+    if resolved_volume is not None:
+        record.volume_id = resolved_volume.id
+        changes["volume_id"] = str(resolved_volume.id)
+        if record.status == "REQUESTED" and resolved_volume.status == "READY":
+            record.status = "IMAGING_READY"
+
+    if resolved_run is not None:
+        record.primary_run_id = resolved_run.id
         if record.volume_id is None:
-            record.volume_id = run.volume_id
-        changes["primary_run_id"] = str(run.id)
+            record.volume_id = resolved_run.volume_id
+        changes["primary_run_id"] = str(resolved_run.id)
 
     if payload.anatomy_region is not None and payload.anatomy_region.strip() != record.anatomy_region:
         record.anatomy_region = payload.anatomy_region.strip()
@@ -544,7 +590,6 @@ def generate_clinical_plan(
     category = db.get(ClinicalCategory, record.category_id) if record.category_id else None
     volume = db.get(Volume, record.volume_id) if record.volume_id else None
     primary_run = db.get(PipelineRun, record.primary_run_id) if record.primary_run_id else None
-    node_executions: list[NodeExecution] = []
     node_executions: list[NodeExecution] | None = None
     evaluation_count = 0
     if primary_run is not None:

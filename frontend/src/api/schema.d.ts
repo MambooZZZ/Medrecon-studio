@@ -55,6 +55,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/auth/change-password": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Change Password Endpoint */
+        post: operations["change_password_endpoint_api_v1_auth_change_password_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/logout-all": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Logout All Endpoint */
+        post: operations["logout_all_endpoint_api_v1_auth_logout_all_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/users": {
         parameters: {
             query?: never;
@@ -90,6 +124,40 @@ export interface paths {
         patch: operations["update_user_endpoint_api_v1_users__user_id__patch"];
         trace?: never;
     };
+    "/api/v1/users/{user_id}/reset-password": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Reset User Password Endpoint */
+        post: operations["reset_user_password_endpoint_api_v1_users__user_id__reset_password_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/users/{user_id}/force-logout": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Force Logout User Endpoint */
+        post: operations["force_logout_user_endpoint_api_v1_users__user_id__force_logout_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/dashboard/summary": {
         parameters: {
             query?: never;
@@ -118,6 +186,74 @@ export interface paths {
         get: operations["dashboard_analytics_endpoint_api_v1_dashboard_analytics_get"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/notifications": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Notifications Endpoint */
+        get: operations["list_notifications_endpoint_api_v1_notifications_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/notifications/unread-count": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Unread Count Endpoint */
+        get: operations["unread_count_endpoint_api_v1_notifications_unread_count_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/notifications/{notification_id}/read": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Mark Read Endpoint */
+        post: operations["mark_read_endpoint_api_v1_notifications__notification_id__read_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/notifications/read-all": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Mark All Read Endpoint */
+        post: operations["mark_all_read_endpoint_api_v1_notifications_read_all_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -373,6 +509,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/volumes/{volume_id}/approve-deid": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Approve Volume Deid Endpoint */
+        post: operations["approve_volume_deid_endpoint_api_v1_volumes__volume_id__approve_deid_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/volumes/{volume_id}/reject-deid": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Reject Volume Deid Endpoint */
+        post: operations["reject_volume_deid_endpoint_api_v1_volumes__volume_id__reject_deid_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/artifacts/{artifact_id}": {
         parameters: {
             query?: never;
@@ -614,6 +784,161 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/batches": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Batches Endpoint */
+        get: operations["list_batches_endpoint_api_v1_batches_get"];
+        put?: never;
+        /** Create Batch Endpoint */
+        post: operations["create_batch_endpoint_api_v1_batches_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/batches/{batch_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Batch Endpoint */
+        get: operations["get_batch_endpoint_api_v1_batches__batch_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/batches/{batch_id}/rerun-failed": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Rerun Failed Batch Endpoint */
+        post: operations["rerun_failed_batch_endpoint_api_v1_batches__batch_id__rerun_failed_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/reviews/reviewers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Reviewers Endpoint */
+        get: operations["list_reviewers_endpoint_api_v1_reviews_reviewers_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/reviews": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Reviews Endpoint */
+        get: operations["list_reviews_endpoint_api_v1_reviews_get"];
+        put?: never;
+        /** Create Review Endpoint */
+        post: operations["create_review_endpoint_api_v1_reviews_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/reviews/{review_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Review Endpoint */
+        get: operations["get_review_endpoint_api_v1_reviews__review_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/reviews/{review_id}/comments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Add Review Comment Endpoint */
+        post: operations["add_review_comment_endpoint_api_v1_reviews__review_id__comments_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/reviews/{review_id}/transfer": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Transfer Review Endpoint */
+        post: operations["transfer_review_endpoint_api_v1_reviews__review_id__transfer_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/reviews/{review_id}/decide": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Decide Review Endpoint */
+        post: operations["decide_review_endpoint_api_v1_reviews__review_id__decide_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/evaluations": {
         parameters: {
             query?: never;
@@ -649,6 +974,75 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/recycle-bin": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Recycle Bin Endpoint */
+        get: operations["list_recycle_bin_endpoint_api_v1_recycle_bin_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/recycle-bin/{resource_type}/{resource_id}/restore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Restore Recycle Bin Endpoint */
+        post: operations["restore_recycle_bin_endpoint_api_v1_recycle_bin__resource_type___resource_id__restore_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Settings Endpoint */
+        get: operations["list_settings_endpoint_api_v1_settings_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Update Settings Endpoint */
+        patch: operations["update_settings_endpoint_api_v1_settings_patch"];
+        trace?: never;
+    };
+    "/api/v1/ops/overview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Ops Overview Endpoint */
+        get: operations["ops_overview_endpoint_api_v1_ops_overview_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/audit-logs": {
         parameters: {
             query?: never;
@@ -670,6 +1064,11 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** AdminResetPasswordRequest */
+        AdminResetPasswordRequest: {
+            /** New Password */
+            new_password: string;
+        };
         /** ArtifactRead */
         ArtifactRead: {
             /**
@@ -734,6 +1133,205 @@ export interface components {
              */
             created_at: string;
         };
+        /** BatchCreate */
+        BatchCreate: {
+            /** Name */
+            name: string;
+            /** Project Id */
+            project_id?: string | null;
+            /**
+             * Template Id
+             * Format: uuid
+             */
+            template_id: string;
+            /** Volume Ids */
+            volume_ids: string[];
+        };
+        /** BatchDetailRead */
+        BatchDetailRead: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Project Id
+             * Format: uuid
+             */
+            project_id: string;
+            /** Project Name */
+            project_name?: string | null;
+            /** Template Id */
+            template_id?: string | null;
+            /** Template Name */
+            template_name?: string | null;
+            /** Name */
+            name: string;
+            /** Total Count */
+            total_count: number;
+            /**
+             * Succeeded Count
+             * @default 0
+             */
+            succeeded_count: number;
+            /**
+             * Failed Count
+             * @default 0
+             */
+            failed_count: number;
+            /**
+             * Running Count
+             * @default 0
+             */
+            running_count: number;
+            /**
+             * Cancelled Count
+             * @default 0
+             */
+            cancelled_count: number;
+            /**
+             * Cache Hit Nodes
+             * @default 0
+             */
+            cache_hit_nodes: number;
+            /**
+             * Total Nodes
+             * @default 0
+             */
+            total_nodes: number;
+            /**
+             * Created By
+             * Format: uuid
+             */
+            created_by: string;
+            /** Created By Name */
+            created_by_name?: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Runs */
+            runs?: components["schemas"]["BatchRunItemRead"][];
+        };
+        /** BatchRead */
+        BatchRead: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Project Id
+             * Format: uuid
+             */
+            project_id: string;
+            /** Project Name */
+            project_name?: string | null;
+            /** Template Id */
+            template_id?: string | null;
+            /** Template Name */
+            template_name?: string | null;
+            /** Name */
+            name: string;
+            /** Total Count */
+            total_count: number;
+            /**
+             * Succeeded Count
+             * @default 0
+             */
+            succeeded_count: number;
+            /**
+             * Failed Count
+             * @default 0
+             */
+            failed_count: number;
+            /**
+             * Running Count
+             * @default 0
+             */
+            running_count: number;
+            /**
+             * Cancelled Count
+             * @default 0
+             */
+            cancelled_count: number;
+            /**
+             * Cache Hit Nodes
+             * @default 0
+             */
+            cache_hit_nodes: number;
+            /**
+             * Total Nodes
+             * @default 0
+             */
+            total_nodes: number;
+            /**
+             * Created By
+             * Format: uuid
+             */
+            created_by: string;
+            /** Created By Name */
+            created_by_name?: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+        };
+        /** BatchRerunFailedResponse */
+        BatchRerunFailedResponse: {
+            /**
+             * Batch Id
+             * Format: uuid
+             */
+            batch_id: string;
+            /** Rerun Count */
+            rerun_count: number;
+            /** New Run Ids */
+            new_run_ids?: string[];
+        };
+        /** BatchRunItemRead */
+        BatchRunItemRead: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Volume Id
+             * Format: uuid
+             */
+            volume_id: string;
+            /** Volume Code */
+            volume_code?: string | null;
+            /** Status */
+            status: string;
+            /**
+             * Review Status
+             * @default NONE
+             */
+            review_status: string;
+            /** Progress */
+            progress: number;
+            /**
+             * Cache Hit Nodes
+             * @default 0
+             */
+            cache_hit_nodes: number;
+            /**
+             * Total Nodes
+             * @default 0
+             */
+            total_nodes: number;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Finished At */
+            finished_at?: string | null;
+        };
         /** Body_upload_ground_truth_endpoint_api_v1_volumes__volume_id__ground_truth_post */
         Body_upload_ground_truth_endpoint_api_v1_volumes__volume_id__ground_truth_post: {
             /**
@@ -783,6 +1381,13 @@ export interface components {
             name: string;
             /** Count */
             count: number;
+        };
+        /** ChangePasswordRequest */
+        ChangePasswordRequest: {
+            /** Old Password */
+            old_password: string;
+            /** New Password */
+            new_password: string;
         };
         /** ClinicalCategoryCreate */
         ClinicalCategoryCreate: {
@@ -1126,7 +1731,7 @@ export interface components {
              * Kind
              * @enum {string}
              */
-            kind: "clinical_record" | "volume" | "run";
+            kind: "clinical_record" | "volume" | "run" | "volume_deid" | "review_task";
             /** Title */
             title: string;
             /** Subtitle */
@@ -1150,6 +1755,16 @@ export interface components {
              * Format: date-time
              */
             created_at: string;
+        };
+        /** DeidApproveRequest */
+        DeidApproveRequest: {
+            /** Note */
+            note?: string | null;
+        };
+        /** DeidRejectRequest */
+        DeidRejectRequest: {
+            /** Reason */
+            reason: string;
         };
         /** EvaluationArtifactSummary */
         EvaluationArtifactSummary: {
@@ -1331,6 +1946,11 @@ export interface components {
             /** Password */
             password: string;
         };
+        /** MarkAllReadResponse */
+        MarkAllReadResponse: {
+            /** Marked Count */
+            marked_count: number;
+        };
         /** NodeExecutionRead */
         NodeExecutionRead: {
             /**
@@ -1384,6 +2004,31 @@ export interface components {
             /** Artifacts */
             artifacts?: components["schemas"]["ArtifactRead"][];
         };
+        /** NotificationRead */
+        NotificationRead: {
+            /** Id */
+            id: number;
+            /**
+             * User Id
+             * Format: uuid
+             */
+            user_id: string;
+            /** Type */
+            type: string;
+            /** Title */
+            title: string;
+            /** Content */
+            content: string;
+            /** Link Path */
+            link_path?: string | null;
+            /** Is Read */
+            is_read: boolean;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+        };
         /** OperatorCacheStatItem */
         OperatorCacheStatItem: {
             /** Operator Id */
@@ -1420,10 +2065,89 @@ export interface components {
             /** Timeout S */
             timeout_s: number;
         };
+        /** OpsFailedRunRead */
+        OpsFailedRunRead: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Volume Code */
+            volume_code?: string | null;
+            /** Error Summary */
+            error_summary?: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Finished At */
+            finished_at?: string | null;
+        };
+        /** OpsOverviewRead */
+        OpsOverviewRead: {
+            /** Status */
+            status: string;
+            /** Checks */
+            checks: {
+                [key: string]: string;
+            };
+            /** Queues */
+            queues: {
+                [key: string]: number | null;
+            };
+            /** Storage Usage Bytes */
+            storage_usage_bytes: number;
+            /** Storage File Count */
+            storage_file_count: number;
+            /** Failed Runs 24H */
+            failed_runs_24h?: components["schemas"]["OpsFailedRunRead"][];
+            /**
+             * Failed Volumes 24H
+             * @default 0
+             */
+            failed_volumes_24h: number;
+            /**
+             * Active Runs Count
+             * @default 0
+             */
+            active_runs_count: number;
+            /**
+             * Pending Deid Volumes Count
+             * @default 0
+             */
+            pending_deid_volumes_count: number;
+            /**
+             * Pending Reviews Count
+             * @default 0
+             */
+            pending_reviews_count: number;
+            /**
+             * Urgent Sla Hours
+             * @default 4
+             */
+            urgent_sla_hours: number;
+            /**
+             * Checked At
+             * Format: date-time
+             */
+            checked_at: string;
+        };
         /** PaginatedResponse[AuditLogRead] */
         PaginatedResponse_AuditLogRead_: {
             /** Items */
             items: components["schemas"]["AuditLogRead"][];
+            /** Total */
+            total: number;
+            /** Page */
+            page: number;
+            /** Size */
+            size: number;
+        };
+        /** PaginatedResponse[BatchRead] */
+        PaginatedResponse_BatchRead_: {
+            /** Items */
+            items: components["schemas"]["BatchRead"][];
             /** Total */
             total: number;
             /** Page */
@@ -1453,10 +2177,32 @@ export interface components {
             /** Size */
             size: number;
         };
+        /** PaginatedResponse[NotificationRead] */
+        PaginatedResponse_NotificationRead_: {
+            /** Items */
+            items: components["schemas"]["NotificationRead"][];
+            /** Total */
+            total: number;
+            /** Page */
+            page: number;
+            /** Size */
+            size: number;
+        };
         /** PaginatedResponse[PatientRead] */
         PaginatedResponse_PatientRead_: {
             /** Items */
             items: components["schemas"]["PatientRead"][];
+            /** Total */
+            total: number;
+            /** Page */
+            page: number;
+            /** Size */
+            size: number;
+        };
+        /** PaginatedResponse[ReviewTaskRead] */
+        PaginatedResponse_ReviewTaskRead_: {
+            /** Items */
+            items: components["schemas"]["ReviewTaskRead"][];
             /** Total */
             total: number;
             /** Page */
@@ -1736,6 +2482,306 @@ export interface components {
             /** Visibility */
             visibility?: ("SHARED" | "PRIVATE") | null;
         };
+        /** RecycleBinItemRead */
+        RecycleBinItemRead: {
+            /**
+             * Resource Type
+             * @enum {string}
+             */
+            resource_type: "volume" | "patient" | "clinical_record" | "run";
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Label */
+            label: string;
+            /** Subtitle */
+            subtitle?: string | null;
+            /** Project Id */
+            project_id?: string | null;
+            /** Project Name */
+            project_name?: string | null;
+            /** Owner Id */
+            owner_id?: string | null;
+            /** Owner Name */
+            owner_name?: string | null;
+            /**
+             * Deleted At
+             * Format: date-time
+             */
+            deleted_at: string;
+        };
+        /** RecycleBinListRead */
+        RecycleBinListRead: {
+            /** Items */
+            items?: components["schemas"]["RecycleBinItemRead"][];
+            /** Total */
+            total: number;
+        };
+        /** RecycleBinRestoreResponse */
+        RecycleBinRestoreResponse: {
+            /**
+             * Resource Type
+             * @enum {string}
+             */
+            resource_type: "volume" | "patient" | "clinical_record" | "run";
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Restored
+             * @default true
+             */
+            restored: boolean;
+            /** Message */
+            message: string;
+        };
+        /** ReviewCommentCreate */
+        ReviewCommentCreate: {
+            /**
+             * Defect Type
+             * @default OTHER
+             * @enum {string}
+             */
+            defect_type: "TABLE_RESIDUAL" | "HOLE" | "VESSEL_LEAK" | "OFFSET" | "OTHER";
+            /**
+             * Severity
+             * @default MINOR
+             * @enum {string}
+             */
+            severity: "MINOR" | "MAJOR_REWORK";
+            /** Ras Coords */
+            ras_coords?: number[] | null;
+            /** Content */
+            content: string;
+            /** Screenshot Artifact Id */
+            screenshot_artifact_id?: string | null;
+        };
+        /** ReviewCommentRead */
+        ReviewCommentRead: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Review Task Id
+             * Format: uuid
+             */
+            review_task_id: string;
+            /**
+             * Author Id
+             * Format: uuid
+             */
+            author_id: string;
+            /** Author Name */
+            author_name?: string | null;
+            /** Defect Type */
+            defect_type: string;
+            /** Severity */
+            severity: string;
+            /** Ras Coords */
+            ras_coords?: number[] | null;
+            /** Content */
+            content: string;
+            /** Screenshot Artifact Id */
+            screenshot_artifact_id?: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+        };
+        /** ReviewDecisionRequest */
+        ReviewDecisionRequest: {
+            /**
+             * Decision
+             * @enum {string}
+             */
+            decision: "APPROVED" | "REWORK_REQUIRED";
+            /** Decision Note */
+            decision_note?: string | null;
+        };
+        /** ReviewTaskCreate */
+        ReviewTaskCreate: {
+            /**
+             * Run Id
+             * Format: uuid
+             */
+            run_id: string;
+            /**
+             * Assignee Id
+             * Format: uuid
+             */
+            assignee_id: string;
+            /** Record Id */
+            record_id?: string | null;
+            /** Note */
+            note?: string | null;
+        };
+        /** ReviewTaskDetailRead */
+        ReviewTaskDetailRead: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Run Id
+             * Format: uuid
+             */
+            run_id: string;
+            /** Record Id */
+            record_id?: string | null;
+            /** Record No */
+            record_no?: string | null;
+            /** Volume Id */
+            volume_id?: string | null;
+            /** Volume Code */
+            volume_code?: string | null;
+            /** Project Id */
+            project_id?: string | null;
+            /** Project Name */
+            project_name?: string | null;
+            /** Run Triggered By */
+            run_triggered_by?: string | null;
+            /** Run Triggered By Name */
+            run_triggered_by_name?: string | null;
+            /**
+             * Submitted By
+             * Format: uuid
+             */
+            submitted_by: string;
+            /** Submitted By Name */
+            submitted_by_name?: string | null;
+            /**
+             * Assignee Id
+             * Format: uuid
+             */
+            assignee_id: string;
+            /** Assignee Name */
+            assignee_name?: string | null;
+            /** Round No */
+            round_no: number;
+            /** Status */
+            status: string;
+            /** Decision Note */
+            decision_note?: string | null;
+            /** Reviewed By */
+            reviewed_by?: string | null;
+            /** Reviewed By Name */
+            reviewed_by_name?: string | null;
+            /** Reviewed At */
+            reviewed_at?: string | null;
+            /**
+             * Comment Count
+             * @default 0
+             */
+            comment_count: number;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Comments */
+            comments?: components["schemas"]["ReviewCommentRead"][];
+            /** History Rounds */
+            history_rounds?: components["schemas"]["ReviewTaskRead"][];
+        };
+        /** ReviewTaskRead */
+        ReviewTaskRead: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Run Id
+             * Format: uuid
+             */
+            run_id: string;
+            /** Record Id */
+            record_id?: string | null;
+            /** Record No */
+            record_no?: string | null;
+            /** Volume Id */
+            volume_id?: string | null;
+            /** Volume Code */
+            volume_code?: string | null;
+            /** Project Id */
+            project_id?: string | null;
+            /** Project Name */
+            project_name?: string | null;
+            /** Run Triggered By */
+            run_triggered_by?: string | null;
+            /** Run Triggered By Name */
+            run_triggered_by_name?: string | null;
+            /**
+             * Submitted By
+             * Format: uuid
+             */
+            submitted_by: string;
+            /** Submitted By Name */
+            submitted_by_name?: string | null;
+            /**
+             * Assignee Id
+             * Format: uuid
+             */
+            assignee_id: string;
+            /** Assignee Name */
+            assignee_name?: string | null;
+            /** Round No */
+            round_no: number;
+            /** Status */
+            status: string;
+            /** Decision Note */
+            decision_note?: string | null;
+            /** Reviewed By */
+            reviewed_by?: string | null;
+            /** Reviewed By Name */
+            reviewed_by_name?: string | null;
+            /** Reviewed At */
+            reviewed_at?: string | null;
+            /**
+             * Comment Count
+             * @default 0
+             */
+            comment_count: number;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+        };
+        /** ReviewTransferRequest */
+        ReviewTransferRequest: {
+            /**
+             * New Assignee Id
+             * Format: uuid
+             */
+            new_assignee_id: string;
+            /** Reason */
+            reason?: string | null;
+        };
+        /** ReviewerOptionRead */
+        ReviewerOptionRead: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Username */
+            username: string;
+            /** Display Name */
+            display_name?: string | null;
+            /** Department */
+            department?: string | null;
+            /** Role */
+            role: string;
+        };
         /** RunCreate */
         RunCreate: {
             /**
@@ -1764,10 +2810,17 @@ export interface components {
              * Format: uuid
              */
             volume_id: string;
+            /** Batch Id */
+            batch_id?: string | null;
             /** Parent Run Id */
             parent_run_id: string | null;
             /** Status */
             status: string;
+            /**
+             * Review Status
+             * @default NONE
+             */
+            review_status: string;
             /** Dag Snapshot */
             dag_snapshot: {
                 [key: string]: unknown;
@@ -1826,10 +2879,17 @@ export interface components {
              * Format: uuid
              */
             volume_id: string;
+            /** Batch Id */
+            batch_id?: string | null;
             /** Parent Run Id */
             parent_run_id: string | null;
             /** Status */
             status: string;
+            /**
+             * Review Status
+             * @default NONE
+             */
+            review_status: string;
             /** Dag Snapshot */
             dag_snapshot: {
                 [key: string]: unknown;
@@ -1851,12 +2911,42 @@ export interface components {
             /** Finished At */
             finished_at: string | null;
         };
+        /** SecurityActionResponse */
+        SecurityActionResponse: {
+            /**
+             * Status
+             * @default ok
+             */
+            status: string;
+            /** Message */
+            message: string;
+        };
         /** StatusCountItem */
         StatusCountItem: {
             /** Status */
             status: string;
             /** Count */
             count: number;
+        };
+        /** SystemSettingRead */
+        SystemSettingRead: {
+            /** Key */
+            key: string;
+            /** Value */
+            value: unknown;
+            /** Description */
+            description?: string | null;
+            /** Updated By */
+            updated_by?: string | null;
+            /** Updated At */
+            updated_at?: string | null;
+        };
+        /** SystemSettingsUpdateRequest */
+        SystemSettingsUpdateRequest: {
+            /** Settings */
+            settings?: {
+                [key: string]: unknown;
+            };
         };
         /** TemplateCreate */
         TemplateCreate: {
@@ -1936,6 +3026,11 @@ export interface components {
             /** Expires In */
             expires_in: number;
             user: components["schemas"]["UserRead"];
+        };
+        /** UnreadCountRead */
+        UnreadCountRead: {
+            /** Unread Count */
+            unread_count: number;
         };
         /** UserCreate */
         UserCreate: {
@@ -2209,6 +3304,59 @@ export interface operations {
             };
         };
     };
+    change_password_endpoint_api_v1_auth_change_password_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChangePasswordRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SecurityActionResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    logout_all_endpoint_api_v1_auth_logout_all_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SecurityActionResponse"];
+                };
+            };
+        };
+    };
     list_users_endpoint_api_v1_users_get: {
         parameters: {
             query?: {
@@ -2312,6 +3460,72 @@ export interface operations {
             };
         };
     };
+    reset_user_password_endpoint_api_v1_users__user_id__reset_password_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                user_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AdminResetPasswordRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SecurityActionResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    force_logout_user_endpoint_api_v1_users__user_id__force_logout_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                user_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SecurityActionResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     dashboard_summary_endpoint_api_v1_dashboard_summary_get: {
         parameters: {
             query?: {
@@ -2371,6 +3585,110 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_notifications_endpoint_api_v1_notifications_get: {
+        parameters: {
+            query?: {
+                unread_only?: boolean;
+                page?: number;
+                size?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaginatedResponse_NotificationRead_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    unread_count_endpoint_api_v1_notifications_unread_count_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UnreadCountRead"];
+                };
+            };
+        };
+    };
+    mark_read_endpoint_api_v1_notifications__notification_id__read_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                notification_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotificationRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    mark_all_read_endpoint_api_v1_notifications_read_all_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MarkAllReadResponse"];
                 };
             };
         };
@@ -3186,6 +4504,76 @@ export interface operations {
             };
         };
     };
+    approve_volume_deid_endpoint_api_v1_volumes__volume_id__approve_deid_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                volume_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["DeidApproveRequest"] | null;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VolumeDetailRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    reject_volume_deid_endpoint_api_v1_volumes__volume_id__reject_deid_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                volume_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DeidRejectRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VolumeDetailRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     get_artifact_endpoint_api_v1_artifacts__artifact_id__get: {
         parameters: {
             query?: never;
@@ -3436,6 +4824,8 @@ export interface operations {
             query?: {
                 project_id?: string | null;
                 volume_id?: string | null;
+                batch_id?: string | null;
+                review_status?: string | null;
                 status?: string | null;
                 page?: number;
                 size?: number;
@@ -3718,6 +5108,360 @@ export interface operations {
             };
         };
     };
+    list_batches_endpoint_api_v1_batches_get: {
+        parameters: {
+            query?: {
+                project_id?: string | null;
+                page?: number;
+                size?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaginatedResponse_BatchRead_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_batch_endpoint_api_v1_batches_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BatchCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BatchDetailRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_batch_endpoint_api_v1_batches__batch_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                batch_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BatchDetailRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    rerun_failed_batch_endpoint_api_v1_batches__batch_id__rerun_failed_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                batch_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BatchRerunFailedResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_reviewers_endpoint_api_v1_reviews_reviewers_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReviewerOptionRead"][];
+                };
+            };
+        };
+    };
+    list_reviews_endpoint_api_v1_reviews_get: {
+        parameters: {
+            query?: {
+                project_id?: string | null;
+                status?: string | null;
+                assignee_id?: string | null;
+                run_id?: string | null;
+                record_id?: string | null;
+                page?: number;
+                size?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaginatedResponse_ReviewTaskRead_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_review_endpoint_api_v1_reviews_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReviewTaskCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReviewTaskRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_review_endpoint_api_v1_reviews__review_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                review_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReviewTaskDetailRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    add_review_comment_endpoint_api_v1_reviews__review_id__comments_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                review_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReviewCommentCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReviewCommentRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    transfer_review_endpoint_api_v1_reviews__review_id__transfer_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                review_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReviewTransferRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReviewTaskRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    decide_review_endpoint_api_v1_reviews__review_id__decide_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                review_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReviewDecisionRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReviewTaskRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     list_evaluations_endpoint_api_v1_evaluations_get: {
         parameters: {
             query?: {
@@ -3812,6 +5556,142 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_recycle_bin_endpoint_api_v1_recycle_bin_get: {
+        parameters: {
+            query?: {
+                resource_type?: ("volume" | "patient" | "clinical_record" | "run") | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecycleBinListRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    restore_recycle_bin_endpoint_api_v1_recycle_bin__resource_type___resource_id__restore_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                resource_type: "volume" | "patient" | "clinical_record" | "run";
+                resource_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecycleBinRestoreResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_settings_endpoint_api_v1_settings_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SystemSettingRead"][];
+                };
+            };
+        };
+    };
+    update_settings_endpoint_api_v1_settings_patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SystemSettingsUpdateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SystemSettingRead"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    ops_overview_endpoint_api_v1_ops_overview_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OpsOverviewRead"];
                 };
             };
         };

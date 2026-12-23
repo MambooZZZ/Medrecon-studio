@@ -192,7 +192,7 @@
   <main class="container">
     <header class="header">
       <div>
-        <h1 class="brand">MedRecon Studio · 三维重建质控报告</h1>
+        <h1 class="brand">{{ org_title }} · 三维重建质控报告</h1>
         <p class="subtitle">自包含离线交付版（全内联样式与 Base64 图像，支持断网查阅与打印 PDF）</p>
       </div>
       <div class="meta-right">
@@ -354,6 +354,98 @@
       </div>
     {% else %}
       <p style="font-size:12px;color:#64748b;margin:4px 0;">本次运行尚未存档阅片截图。可在阅片器工具栏点击「一键截图存档」后再重新生成报告。</p>
+    {% endif %}
+
+    {% if precheck %}
+    <h2>关联重建委托单与离线质控预检结果</h2>
+    <table>
+      <tbody>
+        <tr>
+          <th style="width: 18%;">委托单号</th>
+          <td class="mono" style="width: 32%;">{{ precheck.record_no }}</td>
+          <th style="width: 18%;">部位 / 优先级</th>
+          <td>{{ precheck.anatomy_region }}（{{ precheck.priority }}）</td>
+        </tr>
+        <tr>
+          <th>重建用途</th>
+          <td>{{ precheck.clinical_purpose }}</td>
+          <th>预检模式 / 结论</th>
+          <td>
+            {% if precheck.has_plan %}
+              {{ precheck.scale_label }} · <span class="pill {{ precheck.grade_pill }}">{{ precheck.severity_grade }}</span>
+            {% else %}
+              <span class="pill pill-muted">尚未生成预检</span>
+            {% endif %}
+          </td>
+        </tr>
+        {% if precheck.has_plan and precheck.summary %}
+        <tr>
+          <th>预检摘要</th>
+          <td colspan="3">{{ precheck.summary }}</td>
+        </tr>
+        {% endif %}
+        {% if precheck.recommendations %}
+        <tr>
+          <th>建议动作</th>
+          <td colspan="3">
+            <ul style="margin:0;padding-left:16px;">
+              {% for rec in precheck.recommendations %}
+              <li>{{ rec }}</li>
+              {% endfor %}
+            </ul>
+          </td>
+        </tr>
+        {% endif %}
+      </tbody>
+    </table>
+    {% endif %}
+
+    {% if review %}
+    <h2>门禁二质控审阅签核结论</h2>
+    <table>
+      <tbody>
+        <tr>
+          <th style="width: 18%;">审阅轮次 / 状态</th>
+          <td style="width: 32%;">第 {{ review.round_no }} 轮 · <span class="pill {{ review.pill_class }}">{{ review.status_label }}</span></td>
+          <th style="width: 18%;">提审人 / 指派审阅员</th>
+          <td>{{ review.submitted_by_name }} / {{ review.assignee_name }}</td>
+        </tr>
+        <tr>
+          <th>签核人</th>
+          <td><strong>{{ review.reviewed_by_name }}</strong></td>
+          <th>签核时间</th>
+          <td class="mono">{{ review.reviewed_at }}</td>
+        </tr>
+        <tr>
+          <th>签核意见</th>
+          <td colspan="3">{{ review.decision_note }}</td>
+        </tr>
+      </tbody>
+    </table>
+    {% if review.comments %}
+    <table>
+      <thead>
+        <tr>
+          <th style="width: 15%;">缺陷分类</th>
+          <th style="width: 12%;">严重度</th>
+          <th style="width: 24%;">RAS 空间坐标</th>
+          <th>批注内容</th>
+          <th style="width: 14%;">登记人</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for c in review.comments %}
+        <tr>
+          <td>{{ c.defect_label }}</td>
+          <td><span class="pill {{ c.severity_pill }}">{{ c.severity_label }}</span></td>
+          <td class="mono">{{ c.ras_coords_text }}</td>
+          <td>{{ c.content }}</td>
+          <td>{{ c.author_name }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    {% endif %}
     {% endif %}
 
     <footer class="disclaimer">

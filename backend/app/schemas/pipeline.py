@@ -92,8 +92,10 @@ class RunRead(BaseModel):
     id: uuid.UUID
     template_id: uuid.UUID | None
     volume_id: uuid.UUID
+    batch_id: uuid.UUID | None = None
     parent_run_id: uuid.UUID | None
     status: str
+    review_status: str = "NONE"
     dag_snapshot: dict[str, Any]
     progress: float
     triggered_by: uuid.UUID

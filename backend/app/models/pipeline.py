@@ -49,16 +49,21 @@ class PipelineTemplate(Base):
 
 class PipelineRun(Base):
     __tablename__ = "pipeline_runs"
+    __table_args__ = (Index("ix_pipeline_runs_batch_id", "batch_id"),)
 
     id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
     template_id: Mapped[uuid.UUID | None] = mapped_column(
         Uuid, ForeignKey("pipeline_templates.id"), nullable=True
     )
     volume_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("volumes.id"), nullable=False)
+    batch_id: Mapped[uuid.UUID | None] = mapped_column(
+        Uuid, ForeignKey("batches.id"), nullable=True
+    )
     parent_run_id: Mapped[uuid.UUID | None] = mapped_column(
         Uuid, ForeignKey("pipeline_runs.id"), nullable=True
     )
     status: Mapped[str] = mapped_column(String(32), nullable=False)
+    review_status: Mapped[str] = mapped_column(String(32), nullable=False, default="NONE")
     dag_snapshot: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)
     progress: Mapped[float] = mapped_column(Float, nullable=False, default=0.0)
     triggered_by: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("users.id"), nullable=False)

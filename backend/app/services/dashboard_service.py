@@ -11,6 +11,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.models.clinical import ClinicalCategory, ClinicalRecord
+from app.models.governance import ReviewTask
 from app.models.pipeline import NodeExecution, PipelineRun
 from app.models.user import User
 from app.models.volume import Volume
@@ -25,6 +26,7 @@ from app.schemas.clinical import (
 )
 from app.services.clinical_record_service import is_record_sla_overdue
 from app.services.project_service import ensure_project_access, visible_project_condition
+from app.services.setting_service import get_urgent_sla_hours
 
 
 def _scope_volume_filters(
@@ -115,7 +117,8 @@ def get_dashboard_summary(
         .all()
     )
     now = datetime.now(UTC)
-    urgent_overdue_count = sum(1 for r in records if is_record_sla_overdue(r, now=now))
+    sla_hours = get_urgent_sla_hours(db)
+    urgent_overdue_count = sum(1 for r in records if is_record_sla_overdue(r, now=now, sla_hours=sla_hours))
 
     # Build role-tailored todo items (urgent + SLA overdue first)
     todos: list[DashboardTodoItem] = []
@@ -133,7 +136,7 @@ def get_dashboard_summary(
         ]
 
     for r in pending_records:
-        overdue = is_record_sla_overdue(r, now=now)
+        overdue = is_record_sla_overdue(r, now=now, sla_hours=sla_hours)
         todos.append(
             DashboardTodoItem(
                 id=str(r.id),
@@ -147,6 +150,64 @@ def get_dashboard_summary(
                 created_at=r.created_at,
             )
         )
+
+    extra_pending = 0
+    if current_user.role in ("ADMIN", "RESEARCHER"):
+        deid_vols = list(
+            db.execute(
+                select(Volume)
+                .where(*vol_filters, Volume.status == "PENDING_DEID_REVIEW")
+                .order_by(Volume.created_at.desc())
+                .limit(5)
+            )
+            .scalars()
+            .all()
+        )
+        extra_pending += len(deid_vols)
+        for dv in deid_vols:
+            todos.append(
+                DashboardTodoItem(
+                    id=str(dv.id),
+                    kind="volume_deid",
+                    title=f"门禁一待复核 · {dv.code}",
+                    subtitle="DICOM 脱敏报告待确认放行",
+                    priority=dv.priority,
+                    status=dv.status,
+                    sla_overdue=False,
+                    link_path=f"/volumes/{dv.id}",
+                    created_at=dv.created_at,
+                )
+            )
+
+    if current_user.role in ("ADMIN", "REVIEWER") and run_ids:
+        rev_filters = [
+            ReviewTask.run_id.in_(run_ids),
+            ReviewTask.status.in_(("PENDING_REVIEW", "IN_REVIEW")),
+        ]
+        if current_user.role == "REVIEWER":
+            rev_filters.append(ReviewTask.assignee_id == current_user.id)
+        open_reviews = list(
+            db.execute(
+                select(ReviewTask).where(*rev_filters).order_by(ReviewTask.created_at.desc()).limit(5)
+            )
+            .scalars()
+            .all()
+        )
+        extra_pending += len(open_reviews)
+        for rv in open_reviews:
+            todos.append(
+                DashboardTodoItem(
+                    id=str(rv.id),
+                    kind="review_task",
+                    title=f"门禁二待审阅（第 {rv.round_no} 轮）· Run {str(rv.run_id)[:8]}",
+                    subtitle="请核验 2D/3D 重建并登记批注或签收",
+                    priority="NORMAL",
+                    status=rv.status,
+                    sla_overdue=False,
+                    link_path=f"/clinical-records/{rv.record_id}" if rv.record_id else f"/runs/{rv.run_id}",
+                    created_at=rv.created_at,
+                )
+            )
 
     active_runs = [r for r in runs if r.status in ("QUEUED", "RUNNING", "CANCELLING")]
     if current_user.role in ("ADMIN", "RESEARCHER"):
@@ -172,7 +233,11 @@ def get_dashboard_summary(
             -t.created_at.timestamp(),
         )
     )
-    pending_tasks_count = len(pending_records) + (len(active_runs) if current_user.role in ("ADMIN", "RESEARCHER") else 0)
+    pending_tasks_count = (
+        len(pending_records)
+        + extra_pending
+        + (len(active_runs) if current_user.role in ("ADMIN", "RESEARCHER") else 0)
+    )
 
     vol_code_map = {
         v.id: v.code

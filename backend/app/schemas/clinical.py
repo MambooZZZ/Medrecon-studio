@@ -227,7 +227,7 @@ class GeneratePlanRequest(BaseModel):
 # ---------------------------------------------------------------------------
 class DashboardTodoItem(BaseModel):
     id: str
-    kind: Literal["clinical_record", "volume", "run"]
+    kind: Literal["clinical_record", "volume", "run", "volume_deid", "review_task"]
     title: str
     subtitle: str
     priority: str = "NORMAL"

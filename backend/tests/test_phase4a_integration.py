@@ -392,7 +392,7 @@ def test_tc_c04_dicom_deid_zip_upload_and_export_audit(
     run_ingest_volume(*dispatched[0])
 
     detail = client.get(f"/api/v1/volumes/{vol_id}", headers=admin_headers).json()
-    assert detail["status"] == "READY"
+    assert detail["status"] == "PENDING_DEID_REVIEW"
     assert detail["deid_dicom_artifact_id"] is not None
     report_str = str(detail["deid_report"])
     for key, marker in MOCK_PHI_MARKERS.items():

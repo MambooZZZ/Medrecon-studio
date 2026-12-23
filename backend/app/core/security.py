@@ -39,7 +39,7 @@ def create_access_token(user_id: uuid.UUID) -> tuple[str, int]:
     expires_delta = timedelta(hours=settings.jwt_expire_hours)
     payload = {
         "sub": str(user_id),
-        "iat": int(now.timestamp()),
+        "iat": now.timestamp(),
         "exp": int((now + expires_delta).timestamp()),
     }
     token = jwt.encode(payload, settings.jwt_secret, algorithm=settings.jwt_algorithm)
@@ -81,8 +81,11 @@ def get_current_user(
             message="账号不存在或已被停用",
         )
     if user.token_valid_after is not None:
-        token_iat = int(payload.get("iat", 0))
-        if token_iat < int(user.token_valid_after.timestamp()):
+        valid_after = user.token_valid_after
+        if valid_after.tzinfo is None:
+            valid_after = valid_after.replace(tzinfo=UTC)
+        token_iat = float(payload.get("iat", 0))
+        if token_iat < valid_after.timestamp():
             raise AppError(
                 status_code=status.HTTP_401_UNAUTHORIZED,
                 code="TOKEN_REVOKED",

@@ -61,7 +61,14 @@ def create_run(
         resource_type="volume",
         resource_id=volume.id,
     )
-    # SRS FR-6.1 / FR-4.3 gate: future PENDING_DEID_REVIEW / REJECTED are automatically blocked.
+    # Gate 1 enforcement: block DICOM volumes pending de-identification review with explicit 409 code.
+    if volume.status == "PENDING_DEID_REVIEW":
+        raise AppError(
+            status_code=status.HTTP_409_CONFLICT,
+            code="DEID_REVIEW_REQUIRED",
+            message="该 DICOM 病例尚未通过门禁一脱敏复核放行，请先核验脱敏报告并确认放行",
+            detail={"volume_status": volume.status},
+        )
     if volume.status != "READY":
         raise AppError(
             status_code=status.HTTP_409_CONFLICT,
@@ -157,6 +164,8 @@ def list_runs(
     current_user: User | None = None,
     project_id: uuid.UUID | None = None,
     run_status: str | None = None,
+    batch_id: uuid.UUID | None = None,
+    review_status: str | None = None,
     ip_address: str | None = None,
 ) -> tuple[list[RunRead], int]:
     vol_filters = [Volume.deleted_at.is_(None)]
@@ -182,6 +191,10 @@ def list_runs(
         filters.append(PipelineRun.volume_id == volume_id)
     if run_status:
         filters.append(PipelineRun.status == run_status)
+    if batch_id is not None:
+        filters.append(PipelineRun.batch_id == batch_id)
+    if review_status:
+        filters.append(PipelineRun.review_status == review_status)
 
     total = db.execute(select(func.count(PipelineRun.id)).where(*filters)).scalar_one()
     rows = (

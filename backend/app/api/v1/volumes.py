@@ -12,12 +12,15 @@ from app.core.security import get_current_user, require_roles
 from app.core.storage import StorageBackend, get_storage
 from app.models.user import User
 from app.schemas.common import PaginatedResponse
+from app.schemas.governance import DeidApproveRequest, DeidRejectRequest
 from app.schemas.volume import ArtifactRead, VolumeDetailRead, VolumeRead
 from app.services.volume_service import (
+    approve_volume_deid,
     bind_ground_truth_mask,
     create_volume_from_upload,
     get_volume_detail,
     list_volumes,
+    reject_volume_deid,
     soft_delete_volume,
 )
 
@@ -108,6 +111,42 @@ async def upload_ground_truth_endpoint(
         volume_id=volume_id,
         file=file,
         current_user=current_user,
+        ip_address=ip,
+    )
+
+
+@router.post("/{volume_id}/approve-deid", response_model=VolumeDetailRead)
+def approve_volume_deid_endpoint(
+    volume_id: uuid.UUID,
+    request: Request,
+    payload: DeidApproveRequest | None = None,
+    current_user: User = Depends(require_roles("ADMIN", "RESEARCHER")),
+    db: Session = Depends(get_db),
+) -> VolumeDetailRead:
+    ip = request.client.host if request.client else None
+    return approve_volume_deid(
+        db,
+        volume_id=volume_id,
+        current_user=current_user,
+        note=payload.note if payload is not None else None,
+        ip_address=ip,
+    )
+
+
+@router.post("/{volume_id}/reject-deid", response_model=VolumeDetailRead)
+def reject_volume_deid_endpoint(
+    volume_id: uuid.UUID,
+    payload: DeidRejectRequest,
+    request: Request,
+    current_user: User = Depends(require_roles("ADMIN", "RESEARCHER")),
+    db: Session = Depends(get_db),
+) -> VolumeDetailRead:
+    ip = request.client.host if request.client else None
+    return reject_volume_deid(
+        db,
+        volume_id=volume_id,
+        current_user=current_user,
+        reason=payload.reason,
         ip_address=ip,
     )
 

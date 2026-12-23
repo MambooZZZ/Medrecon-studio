@@ -2,7 +2,7 @@
 
 Strictly obeys blueprint v2.5 §4.4 & AGENTS.md §1/§4:
 - NO `dispatched_at` column and NO `QUEUED` auto-redispatch.
-- Only `RUNNING` timeout reconciliation (`timeout_s + 60s`).
+- Only `RUNNING` timeout reconciliation (`timeout_s + 120s`).
 - NO Redis cancel key; PostgreSQL `pipeline_runs.status` is the single source of truth.
 - Redis holds ONLY Celery broker messages and `reconcile:throttle:{run_id}` (NX EX 30).
 """
@@ -33,7 +33,7 @@ NON_TERMINAL_RUN_STATES = ("QUEUED", "RUNNING", "CANCELLING")
 TERMINAL_RUN_STATES = ("SUCCEEDED", "FAILED", "CANCELLED")
 TERMINAL_NODE_STATES = ("SUCCEEDED", "FAILED", "CANCELLED", "SKIPPED")
 FAILURE_PROPAGATE_STATES = ("FAILED", "CANCELLED", "SKIPPED")
-TIMEOUT_GRACE_SECONDS = 60
+TIMEOUT_GRACE_SECONDS = 120
 RECONCILE_THROTTLE_SECONDS = 30
 
 
@@ -42,7 +42,7 @@ def _utcnow() -> datetime:
 
 
 def _reconcile_running_timeouts(nodes: list[NodeExecution], now: datetime) -> bool:
-    """Mark RUNNING nodes exceeding operator timeout_s + 60s grace as FAILED."""
+    """Mark RUNNING nodes exceeding operator timeout_s + 120s grace as FAILED."""
     registry = get_default_registry()
     changed = False
     for node in nodes:
@@ -253,7 +253,25 @@ def advance_run_tx(db: Session, storage: StorageBackend, run_id: uuid.UUID) -> l
                     node.queued_at = now
                     to_dispatch.append(node.id)
 
+    prev_status = run.status
     _update_run_status_and_progress(run, nodes, now)
+    if prev_status not in TERMINAL_RUN_STATES and run.status in TERMINAL_RUN_STATES:
+        from app.services.notification_service import notify_users
+
+        status_label = {
+            "SUCCEEDED": "已完成",
+            "FAILED": "执行失败",
+            "CANCELLED": "已取消",
+        }.get(run.status, run.status)
+        cache_hits = sum(1 for n in nodes if n.cache_hit)
+        notify_users(
+            db,
+            user_ids=[run.triggered_by],
+            ntype="RUN",
+            title=f"三维重建任务{status_label} · {str(run.id)[:8]}",
+            content=f"流水线运行 {str(run.id)[:8]} 已收敛为「{status_label}」（节点缓存命中 {cache_hits}/{len(nodes)}）。",
+            link_path=f"/runs/{run.id}",
+        )
     return to_dispatch
 
 

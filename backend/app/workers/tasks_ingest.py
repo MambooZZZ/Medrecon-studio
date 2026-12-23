@@ -16,6 +16,7 @@ from app.core.logging import get_logger
 from app.core.storage import get_storage
 from app.models.artifact import Artifact
 from app.models.volume import Volume
+from app.services.notification_service import notify_users
 from app.workers.celery_app import celery_app
 
 logger = get_logger(__name__)
@@ -119,10 +120,32 @@ def run_ingest_volume(
             volume.source_format = result.source_format
             volume.spatial_meta = result.spatial_meta
             volume.deid_report = result.deid_report
-            volume.status = "READY"
+            target_status = "PENDING_DEID_REVIEW" if result.source_format == "DICOM" else "READY"
+            volume.status = target_status
             volume.error_message = None
+
+            if volume.created_by is not None:
+                if target_status == "PENDING_DEID_REVIEW":
+                    notify_users(
+                        db,
+                        user_ids=[volume.created_by],
+                        ntype="INGEST",
+                        title=f"DICOM 病例 {volume.code} 待脱敏复核放行",
+                        content="DICOM PS3.15 脱敏与 RAS+ 转换已完成，请核验脱敏报告后执行门禁一放行。",
+                        link_path=f"/volumes/{volume.id}",
+                    )
+                else:
+                    notify_users(
+                        db,
+                        user_ids=[volume.created_by],
+                        ntype="INGEST",
+                        title=f"影像病例 {volume.code} 入库完成",
+                        content=f"{result.source_format} 影像已标准化为 RAS+ 并进入 READY 状态，可发起三维重建。",
+                        link_path=f"/volumes/{volume.id}",
+                    )
+
             db.commit()
-            logger.info("Ingested volume %s (%s) -> READY", volume.id, volume.source_format)
+            logger.info("Ingested volume %s (%s) -> %s", volume.id, volume.source_format, target_status)
 
     except EngineError as exc:
         logger.warning("Volume %s ingest failed with %s", volume_id, exc.code)
@@ -149,6 +172,15 @@ def _mark_volume_failed(session_factory, volume_id: uuid.UUID, message: str) -> 
         if volume is not None and volume.deleted_at is None:
             volume.status = "FAILED"
             volume.error_message = message
+            if volume.created_by is not None:
+                notify_users(
+                    db,
+                    user_ids=[volume.created_by],
+                    ntype="INGEST",
+                    title=f"影像病例 {volume.code} 入库失败",
+                    content=message,
+                    link_path=f"/volumes/{volume.id}",
+                )
             db.commit()
 
 

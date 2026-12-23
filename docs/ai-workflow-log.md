@@ -264,3 +264,35 @@
   - [docs/adr/004-immutable-run-rerun-and-cache.md](docs/adr/004-immutable-run-rerun-and-cache.md) 与 [docs/defense-qa.md](docs/defense-qa.md) Q7：明确区分两轮真实缓存复用实测参数口径——第 2 周 Docker API 实测（`smooth_1.iterations` `10 → 15`，`56.70 s → 7.27 s`）与第 3 周前端改参实测（`10 → 18`，`56.70 s → 8.20 s`）。
   - [docs/defense-qa.md](docs/defense-qa.md) Q1 & 第二节：补充截至阶段 4b 的非生成源码行数口径（`engine` 2,478 行 `11.9%`、`backend/app` 8,063 行 `38.7%`、`frontend/src` TS/TSX 10,309 行 `49.4%`，业务与平台层合计 `88.1%`）；为 5 分钟答辩剧本增加 `v1.0-Full` 最终态标注及“4b 当前可演示 vs 5a/5b–6 待解锁”清单。
 - **测试证据**：纯文档修正，未改动任何 `engine/`、`backend/`、`frontend/` 源码与迁移脚本，阶段 4b 全量测试基线零影响。
+
+
+## 2026-12-23 · 阶段 5a（精简版 Phase B）：可复现三维重建与质控闭环（Tag: `week5a-qc-loop`）
+
+- **任务**：在严格不修改 `0001_initial_schema.py`、`0002_clinical_archive_and_projects.py` 及 `engine/medrecon_engine/` 的前提下，按 WP-0 → WP-1 → WP-2 → WP-3 → WP-4 → WP-5（含 B 回收站与 C 运维看板/动态参数字典，暂不含 A 讨论流与 D `.docx`/CSV 及全部 v2.0 移出项）落地可复现三维重建与双门禁质控闭环。
+- **提示词要点**：先核对基线与既有测试影响并获得确认（允许仅将 `test_phase4a_integration.py::test_tc_c04` 中 DICOM 入库状态断言调整为 `PENDING_DEID_REVIEW`）→ 按 WP-0~WP-5 顺序编码 → 跑通全量测试、`gen:api`/`typecheck`/`build` 与混合环境浏览器 E2E → 更新日志、提交并打标 `week5a-qc-loop`。
+- **产出**：
+  - **WP-0 修复**：`clinical_record_service.py`（先完成全部 `ensure_project_access` 与字段校验再改写 ORM，限制 `PATCH` 随意修改 `status`，禁止经 `PATCH` 直接置 `APPROVED` 及 `CLINICIAN` 置 `IN_REVIEW/APPROVED/DELIVERED`）；`project_service.py`（`ensure_project_access` 拒绝时改用独立短事务记录 `PROJECT_ACCESS_DENIED`，不误提交调用方事务）；`rate_limit.py`（改用共享 `ConnectionPool` 并 `try/finally: client.close()` 防止连接泄漏）；`celery_app.py`（`task_soft_time_limit=630`、`task_time_limit=720`）、`orchestrator.py`（`TIMEOUT_GRACE_SECONDS=120`）、`db.py`（`pool_size=10, max_overflow=20`）。
+  - **WP-1 迁移与 ORM**：新增 `backend/alembic/versions/0003_qc_collab_and_governance.py`（revision `"0003_qc_collab_governance"`，25 字符），建 6 张表（`batches`、`review_tasks`、`review_comments`、`consultation_messages`〔仅 `RECORD|PROJECT` 精简列〕、`notifications`、`system_settings` 并幂等预置 `urgent_sla_hours: 4` / `report_org_title` / `default_window_presets`），为 `pipeline_runs` 增可空 `batch_id` 与默认 `'NONE'` 的 `review_status`；新增 `app/models/governance.py` 并更新 `models/{pipeline,__init__}.py`。
+  - **WP-2 双门禁**：门禁一（`tasks_ingest.py` DICOM 入库置 `PENDING_DEID_REVIEW` 并推通知，NRRD/NIfTI 保持直达 `READY`；`volume_service.py` & `api/v1/volumes.py` 新增 `approve-deid`/`reject-deid`；`run_service.create_run` 拦截未放行 DICOM 返回 `409 DEID_REVIEW_REQUIRED`；前端 `VolumeDetailPage.tsx` 与 `VolumesPage.tsx` 补脱敏复核放行/拒绝 UI）；门禁二（新增 `review_service.py`、`api/v1/reviews.py`，实现提审、RAS 坐标批注、转派、打回必填原因与 SoD `409 SOD_VIOLATION` 拦截；前端新增 `ReviewPanel.tsx`、`ReviewsPage.tsx`，扩展 `NiiVueViewer.tsx` 十字线 RAS 坐标回调并接入 `RunDetailPage.tsx` 与 `ClinicalRecordDetailPage.tsx`）。
+  - **WP-3 报告 ViewModel、跑批与通知**：重构 `report_builder.py` 抽出 `build_report_context` 并扩展 `run_report.html` 并入 `report_org_title`、关联委托单离线质控预检结果（`reference_plan`）与最新门禁二签核结论/批注摘要；新增 `batch_service.py`、`api/v1/batches.py` 及前端 `/batches`、`/batches/:id`；新增 `notification_service.py`、`api/v1/notifications.py`，在入库/放行/拒绝/运行终态/提审/转派/打回/签收节点推送通知，接入 `SidebarLayout.tsx` 顶栏铃铛（30 s 轮询，切后台暂停）。
+  - **WP-4 账户安全与帮助**：`security.py` 升级高精度 `iat` 与 `token_valid_after` 实时吊销；新增 `POST /auth/change-password`、`POST /auth/logout-all`、`POST /users/{id}/reset-password`、`POST /users/{id}/force-logout`；前端顶栏接入 `AccountSecurityModal.tsx`（不建 `/profile`），侧栏底部新增纯静态离线 `/help`（`HelpPage.tsx`），`AdminUsersPage.tsx` 补重置密码与强制下线。
+  - **WP-5 精简治理（B + C）**：新增 `recycle_bin_service.py`、`api/v1/recycle_bin.py` 与 `/recycle-bin`；新增 `setting_service.py`、`ops_service.py`、`api/v1/{settings,ops}.py` 与 `/admin/ops`（只读健康/队列/存储/24h 失败任务，零连接串/密钥暴露、零新增 Redis 业务状态键），`clinical_record_service.py` 与 `dashboard_service.py` 动态读取 `system_settings["urgent_sla_hours"]`。
+- **既有测试变更说明（1 行）**：经用户明确确认，仅将 `backend/tests/test_phase4a_integration.py::test_tc_c04_dicom_deid_zip_upload_and_export_audit` 中 `assert detail["status"] == "READY"` 调整为 `assert detail["status"] == "PENDING_DEID_REVIEW"`，以匹配 WP-2 门禁一 DICOM 脱敏复核放行规则（复核态下 `ADMIN`/`RESEARCHER` 仍可正常下载 `dicom_deid.zip` 核验并记 `EXPORT_DICOM_ZIP` 审计）；其余 30 项旧测试零修改持续全绿。
+- **发现的问题**：
+  1. 初次编写 `test_phase5a_qc_batch_notify.py` 辅助函数时，在 `storage.put_file_atomic` 移动临时文件后才读取 `st_size` 且 `Volume`/`Artifact` 间缺少 `db.flush()`。
+  2. 浏览器 E2E 实测捕获真实后端 500 缺陷：`dashboard_service.py` 为技师/审阅员新增了 `kind="volume_deid"` 与 `kind="review_task"` 待办项，但 `DashboardTodoItem.kind` 的 Pydantic `Literal` 仅允许 `'clinical_record' | 'volume' | 'run'`，导致 `reviewer` 落地 `/dashboard` 时触发 `ValidationError`。
+- **修正**：
+  1. 修正测试夹具 `st_size` 读取顺序并补充 `db.flush()`。
+  2. 将 `schemas/clinical.py::DashboardTodoItem.kind` 扩展为 `Literal["clinical_record", "volume", "run", "volume_deid", "review_task"]`，同步补全 `DashboardPage.tsx` 中文状态标签，并在 `test_phase5a_qc_batch_notify.py` 增补技师/审阅员看板待办回归断言后重启后端与浏览器复验通过。
+- **测试证据**：
+  - 红线校验：`git diff backend/alembic/versions/0001_initial_schema.py backend/alembic/versions/0002_clinical_archive_and_projects.py engine/medrecon_engine/` 均为空。
+  - `alembic upgrade head`：dev 库顺利升级至 `0003_qc_collab_governance (head)`（累计 19 张表）。
+  - `pytest engine/tests -v`：**27 passed**（零改动）。
+  - `pytest backend/tests -v`：**36 passed**（原 31 项 + 新增 `test_phase5a_qc_batch_notify.py` 5 项全绿，覆盖 `FIX-1~4`、`TC-B04`、`TC-B05`、`TC-B07`、`TC-B09`、通知、改密/退出所有设备/重置密码/强制下线、回收站、动态 SLA 与 `/ops/overview`）。
+  - `frontend`：`npm run gen:api && npm run typecheck && npm run build` 退出码 `0`（生成 `dist/assets/index-DpXum7jF.css`、`index-D4LnHhnX.js`）。
+  - 混合环境浏览器 E2E（`http://127.0.0.1:5173`，`1440×900`，`0` 控制台/WebGL 错误、`0` 异常 4xx/5xx）：
+    1. `clinician` 建脱敏受试者 `PAT-P5A-E2E` 与加急委托 `CR-20261223-8CAF`，验证 `/help` 与顶栏 `AccountSecurityModal`；
+    2. `researcher` 上传 `mock_phi_phase5a.zip` 入库 `CT-67C9D92B-C0A5`（`PENDING_DEID_REVIEW`）并经门禁一放行至 `READY`；创建批量作业 `27f6203a`（2/2 成功，50% 缓存命中）；绑定委托并执行质控预检（`WARN`）后提交第 1 轮审阅，自审点击「签收定稿」被后端 `409 SOD_VIOLATION` 准确拦截；
+    3. `reviewer` 从顶栏通知铃铛直达委托核验台，在 NiiVue 切片画布拾取十字线坐标 `RAS (21.21, -24.20, -3.00) mm` 登记缺陷批注并打回返工；
+    4. `researcher` 收到打回通知后对 Run `691a25a7` 执行「一键重跑」生成 Run `0fecf4b1`（9/9 节点 `缓存命中 · 0 ms`），提交第 2 轮审阅并巡检 `/recycle-bin`；
+    5. `reviewer` 签收定稿第 2 轮并生成离线 HTML 报告 `report_db749e12.html`（实盘核验包含 9/9 `缓存 0 ms`、`CR-20261223-8CAF` 预检结论与第 2 轮「已签收定稿」签核栏）；修复后复验 `reviewer` 访问 `/dashboard` 与 `/reviews` 均 HTTP 200 零异常。

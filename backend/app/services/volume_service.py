@@ -420,6 +420,173 @@ def soft_delete_volume(
     db.commit()
 
 
+def approve_volume_deid(
+    db: Session,
+    *,
+    volume_id: uuid.UUID,
+    current_user: User,
+    note: str | None = None,
+    ip_address: str | None = None,
+) -> VolumeDetailRead:
+    """Gate 1 approval: transition DICOM volume from PENDING_DEID_REVIEW -> READY."""
+    from app.models.clinical import ClinicalRecord
+    from app.services.notification_service import notify_users
+
+    volume = db.execute(
+        select(Volume).where(Volume.id == volume_id, Volume.deleted_at.is_(None)).with_for_update()
+    ).scalar_one_or_none()
+    if volume is None:
+        raise AppError(
+            status_code=status.HTTP_404_NOT_FOUND,
+            code="VOLUME_NOT_FOUND",
+            message="未找到指定的病例体数据",
+        )
+    ensure_project_access(
+        db,
+        current_user,
+        volume.project_id,
+        ip_address=ip_address,
+        resource_type="volume",
+        resource_id=volume.id,
+    )
+    if volume.status != "PENDING_DEID_REVIEW":
+        raise AppError(
+            status_code=status.HTTP_409_CONFLICT,
+            code="INVALID_VOLUME_STATUS",
+            message=f"当前病例状态为 {volume.status}，仅待脱敏复核（PENDING_DEID_REVIEW）状态可执行门禁一放行",
+            detail={"volume_status": volume.status},
+        )
+
+    volume.status = "READY"
+    volume.error_message = None
+
+    linked_records = list(
+        db.execute(
+            select(ClinicalRecord)
+            .where(
+                ClinicalRecord.volume_id == volume.id,
+                ClinicalRecord.deleted_at.is_(None),
+            )
+            .with_for_update()
+        )
+        .scalars()
+        .all()
+    )
+    requester_ids: list[uuid.UUID] = []
+    for rec in linked_records:
+        if rec.status == "REQUESTED":
+            rec.status = "IMAGING_READY"
+            rec.updated_at = datetime.now(UTC)
+        requester_ids.append(rec.requester_id)
+
+    notify_users(
+        db,
+        user_ids=[volume.created_by, *requester_ids],
+        ntype="INGEST",
+        title=f"DICOM 病例 {volume.code} 已通过脱敏放行",
+        content=(
+            f"核验人员 {current_user.display_name or current_user.username} 已放行脱敏报告，病例进入 READY 状态。"
+            + (f" 备注：{note.strip()}" if note and note.strip() else "")
+        ),
+        link_path=f"/volumes/{volume.id}",
+        exclude_user_id=current_user.id,
+    )
+    record_audit_log(
+        db,
+        action="VOLUME_DEID_APPROVED",
+        resource_type="volume",
+        user_id=current_user.id,
+        resource_id=str(volume.id),
+        detail={
+            "code": volume.code,
+            "note": note.strip() if note and note.strip() else None,
+            "advanced_records": len(linked_records),
+        },
+        ip_address=ip_address,
+    )
+    db.commit()
+    return get_volume_detail(db, volume.id, current_user=current_user, ip_address=ip_address)
+
+
+def reject_volume_deid(
+    db: Session,
+    *,
+    volume_id: uuid.UUID,
+    current_user: User,
+    reason: str,
+    ip_address: str | None = None,
+) -> VolumeDetailRead:
+    """Gate 1 rejection: transition DICOM volume from PENDING_DEID_REVIEW -> REJECTED."""
+    from app.models.clinical import ClinicalRecord
+    from app.services.notification_service import notify_users
+
+    clean_reason = reason.strip()
+    if not clean_reason:
+        raise AppError(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            code="REJECT_REASON_REQUIRED",
+            message="拒绝脱敏放行时必须填写原因说明",
+        )
+
+    volume = db.execute(
+        select(Volume).where(Volume.id == volume_id, Volume.deleted_at.is_(None)).with_for_update()
+    ).scalar_one_or_none()
+    if volume is None:
+        raise AppError(
+            status_code=status.HTTP_404_NOT_FOUND,
+            code="VOLUME_NOT_FOUND",
+            message="未找到指定的病例体数据",
+        )
+    ensure_project_access(
+        db,
+        current_user,
+        volume.project_id,
+        ip_address=ip_address,
+        resource_type="volume",
+        resource_id=volume.id,
+    )
+    if volume.status != "PENDING_DEID_REVIEW":
+        raise AppError(
+            status_code=status.HTTP_409_CONFLICT,
+            code="INVALID_VOLUME_STATUS",
+            message=f"当前病例状态为 {volume.status}，仅待脱敏复核（PENDING_DEID_REVIEW）状态可执行拒绝操作",
+            detail={"volume_status": volume.status},
+        )
+
+    volume.status = "REJECTED"
+    volume.error_message = f"[DEID_REJECTED] {clean_reason}"
+
+    requester_ids = list(
+        db.execute(
+            select(ClinicalRecord.requester_id).where(
+                ClinicalRecord.volume_id == volume.id,
+                ClinicalRecord.deleted_at.is_(None),
+            )
+        )
+        .scalars()
+        .all()
+    )
+    notify_users(
+        db,
+        user_ids=[volume.created_by, *requester_ids],
+        ntype="INGEST",
+        title=f"DICOM 病例 {volume.code} 脱敏复核未通过",
+        content=f"核验拒绝原因：{clean_reason}。请核查原始序列或重新上传。",
+        link_path=f"/volumes/{volume.id}",
+    )
+    record_audit_log(
+        db,
+        action="VOLUME_DEID_REJECTED",
+        resource_type="volume",
+        user_id=current_user.id,
+        resource_id=str(volume.id),
+        detail={"code": volume.code, "reason": clean_reason},
+        ip_address=ip_address,
+    )
+    db.commit()
+    return get_volume_detail(db, volume.id, current_user=current_user, ip_address=ip_address)
+
+
 def _bbox_overlaps_3d(
     min_a: np.ndarray,
     max_a: np.ndarray,

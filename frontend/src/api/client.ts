@@ -39,6 +39,16 @@ export type ClinicalRecordUpdate = components["schemas"]["ClinicalRecordUpdate"]
 export type GeneratePlanRequest = components["schemas"]["GeneratePlanRequest"];
 export type DashboardSummaryRead = components["schemas"]["DashboardSummaryRead"];
 export type DashboardAnalyticsRead = components["schemas"]["DashboardAnalyticsRead"];
+export type ReviewTaskRead = components["schemas"]["ReviewTaskRead"];
+export type ReviewTaskDetailRead = components["schemas"]["ReviewTaskDetailRead"];
+export type ReviewCommentRead = components["schemas"]["ReviewCommentRead"];
+export type ReviewerOptionRead = components["schemas"]["ReviewerOptionRead"];
+export type BatchRead = components["schemas"]["BatchRead"];
+export type BatchDetailRead = components["schemas"]["BatchDetailRead"];
+export type NotificationRead = components["schemas"]["NotificationRead"];
+export type RecycleBinItemRead = components["schemas"]["RecycleBinItemRead"];
+export type SystemSettingRead = components["schemas"]["SystemSettingRead"];
+export type OpsOverviewRead = components["schemas"]["OpsOverviewRead"];
 export type PaginatedResponse_RunRead_ = components["schemas"]["PaginatedResponse_RunRead_"];
 export type PaginatedResponse_TemplateRead_ = components["schemas"]["PaginatedResponse_TemplateRead_"];
 

@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import { apiClient, extractErrorMessage } from "../api/client";
 import { canWriteRole, useAuth } from "../features/auth/AuthContext";
+import { ReviewPanel } from "../features/review/ReviewPanel";
 import { NiiVueViewer } from "../features/viewer/NiiVueViewer";
 import { Badge } from "../components/ui/Badge";
 import { Button } from "../components/ui/Button";
@@ -70,6 +71,7 @@ export function ClinicalRecordDetailPage() {
   const [bindVolumeId, setBindVolumeId] = useState("");
   const [bindRunId, setBindRunId] = useState("");
   const [statusMsg, setStatusMsg] = useState<{ type: "ok" | "err"; text: string } | null>(null);
+  const [crosshairRas, setCrosshairRas] = useState<[number, number, number] | null>(null);
 
   const detailQuery = useQuery({
     queryKey: ["clinical-record", recordId],
@@ -361,6 +363,7 @@ export function ClinicalRecordDetailPage() {
                 maskArtifactId={viewerIds.maskId}
                 meshArtifactId={viewerIds.meshId}
                 height={500}
+                onCrosshairChange={setCrosshairRas}
               />
             ) : (
               <div className="flex h-[420px] flex-col items-center justify-center gap-2 text-center text-slate-400">
@@ -622,6 +625,19 @@ export function ClinicalRecordDetailPage() {
               </div>
             )}
           </Card>
+          {/* Gate 2 QC Review Panel bound to Primary Run */}
+          {record.primary_run_detail && (
+            <ReviewPanel
+              runId={record.primary_run_detail.id}
+              runStatus={record.primary_run_detail.status}
+              runTriggeredBy={record.primary_run_detail.triggered_by}
+              recordId={record.id}
+              currentRasCoords={crosshairRas}
+              onStatusChanged={() => {
+                void queryClient.invalidateQueries({ queryKey: ["clinical-record", recordId] });
+              }}
+            />
+          )}
         </div>
       </div>
     </div>

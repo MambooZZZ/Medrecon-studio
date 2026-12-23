@@ -24,6 +24,7 @@ export interface NiiVueViewerProps {
   height?: number | string;
   onCaptureScreenshot?: (blob: Blob, viewMode: string) => Promise<void> | void;
   capturingScreenshot?: boolean;
+  onCrosshairChange?: (coords: [number, number, number]) => void;
 }
 
 type WindowPreset = {
@@ -60,10 +61,13 @@ export function NiiVueViewer({
   height = 560,
   onCaptureScreenshot,
   capturingScreenshot = false,
+  onCrosshairChange,
 }: NiiVueViewerProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const nvRef = useRef<Niivue | null>(null);
   const requestSeqRef = useRef<number>(0);
+  const onCrosshairChangeRef = useRef(onCrosshairChange);
+  onCrosshairChangeRef.current = onCrosshairChange;
 
   const initialMode =
     defaultSliceMode === "render"
@@ -116,6 +120,14 @@ export function NiiVueViewer({
         const val = d.values?.[0]?.value;
         const valStr = typeof val === "number" ? ` · ${val.toFixed(0)} HU` : "";
         setCrosshairText(`RAS (${coords.join(", ")}) mm${valStr}`);
+        const numCoords: [number, number, number] = [
+          Number(coords[0]),
+          Number(coords[1]),
+          Number(coords[2]),
+        ];
+        if (numCoords.every((n) => Number.isFinite(n))) {
+          onCrosshairChangeRef.current?.(numCoords);
+        }
       }
     };
 

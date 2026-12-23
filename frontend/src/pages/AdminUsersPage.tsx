@@ -2,6 +2,9 @@ import React, { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   AlertCircle,
+  CheckCircle2,
+  KeyRound,
+  LogOut,
   Plus,
   Search,
   ShieldCheck,
@@ -48,8 +51,12 @@ export function AdminUsersPage() {
   const [newRole, setNewRole] = useState<UserCreate["role"]>("RESEARCHER");
   const [formError, setFormError] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
+  const [actionSuccess, setActionSuccess] = useState<string | null>(null);
 
   const [toggleTarget, setToggleTarget] = useState<UserRead | null>(null);
+  const [resetTarget, setResetTarget] = useState<UserRead | null>(null);
+  const [resetPasswordVal, setResetPasswordVal] = useState("");
+  const [forceLogoutTarget, setForceLogoutTarget] = useState<UserRead | null>(null);
 
   const usersQuery = useQuery({
     queryKey: ["admin-users", appliedQ, roleFilter, activeFilter, page],
@@ -114,6 +121,47 @@ export function AdminUsersPage() {
     },
   });
 
+  const resetPwdMutation = useMutation({
+    mutationFn: async (args: { id: string; newPassword: string }) => {
+      const { data, error } = await apiClient.POST("/api/v1/users/{user_id}/reset-password", {
+        params: { path: { user_id: args.id } },
+        body: { new_password: args.newPassword },
+      });
+      if (error || !data) throw new Error(extractErrorMessage(error, "重置密码失败"));
+      return data;
+    },
+    onSuccess: (res) => {
+      setResetTarget(null);
+      setResetPasswordVal("");
+      setActionError(null);
+      setActionSuccess(res.message);
+    },
+    onError: (err) => {
+      setActionSuccess(null);
+      setActionError(err instanceof Error ? err.message : "重置密码失败");
+    },
+  });
+
+  const forceLogoutMutation = useMutation({
+    mutationFn: async (id: string) => {
+      const { data, error } = await apiClient.POST("/api/v1/users/{user_id}/force-logout", {
+        params: { path: { user_id: id } },
+      });
+      if (error || !data) throw new Error(extractErrorMessage(error, "强制下线失败"));
+      return data;
+    },
+    onSuccess: (res) => {
+      setForceLogoutTarget(null);
+      setActionError(null);
+      setActionSuccess(res.message);
+    },
+    onError: (err) => {
+      setForceLogoutTarget(null);
+      setActionSuccess(null);
+      setActionError(err instanceof Error ? err.message : "强制下线失败");
+    },
+  });
+
   const handleSearch = (e: React.FormEvent) => {
     e.preventDefault();
     setPage(1);
@@ -162,6 +210,12 @@ export function AdminUsersPage() {
         <div className="flex items-center gap-2 rounded-lg border border-rose-200 bg-rose-50 px-4 py-2.5 text-sm text-rose-700">
           <AlertCircle className="h-4 w-4 shrink-0" />
           <span>{actionError}</span>
+        </div>
+      )}
+      {actionSuccess && (
+        <div className="flex items-center gap-2 rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-sm text-emerald-700">
+          <CheckCircle2 className="h-4 w-4 shrink-0" />
+          <span>{actionSuccess}</span>
         </div>
       )}
 
@@ -323,24 +377,53 @@ export function AdminUsersPage() {
                           <ShieldCheck className="h-3.5 w-3.5" />
                           受保护
                         </span>
-                      ) : u.is_active ? (
-                        <Button
-                          variant="danger"
-                          size="xs"
-                          onClick={() => setToggleTarget(u)}
-                        >
-                          <UserX className="h-3.5 w-3.5" />
-                          停用
-                        </Button>
                       ) : (
-                        <Button
-                          variant="secondary"
-                          size="xs"
-                          onClick={() => setToggleTarget(u)}
-                        >
-                          <UserCheck className="h-3.5 w-3.5 text-emerald-600" />
-                          启用
-                        </Button>
+                        <div className="flex flex-wrap justify-end gap-1.5">
+                          <Button
+                            variant="secondary"
+                            size="xs"
+                            onClick={() => {
+                              setActionError(null);
+                              setActionSuccess(null);
+                              setResetPasswordVal("");
+                              setResetTarget(u);
+                            }}
+                          >
+                            <KeyRound className="h-3.5 w-3.5" />
+                            重置密码
+                          </Button>
+                          <Button
+                            variant="ghost"
+                            size="xs"
+                            onClick={() => {
+                              setActionError(null);
+                              setActionSuccess(null);
+                              setForceLogoutTarget(u);
+                            }}
+                          >
+                            <LogOut className="h-3.5 w-3.5" />
+                            强制下线
+                          </Button>
+                          {u.is_active ? (
+                            <Button
+                              variant="danger"
+                              size="xs"
+                              onClick={() => setToggleTarget(u)}
+                            >
+                              <UserX className="h-3.5 w-3.5" />
+                              停用
+                            </Button>
+                          ) : (
+                            <Button
+                              variant="secondary"
+                              size="xs"
+                              onClick={() => setToggleTarget(u)}
+                            >
+                              <UserCheck className="h-3.5 w-3.5 text-emerald-600" />
+                              启用
+                            </Button>
+                          )}
+                        </div>
                       )}
                     </td>
                   </tr>
@@ -456,6 +539,65 @@ export function AdminUsersPage() {
             id: toggleTarget.id,
             is_active: !toggleTarget.is_active,
           });
+        }}
+      />
+
+      <Modal
+        open={Boolean(resetTarget)}
+        title={`重置用户密码 · ${resetTarget?.username ?? ""}`}
+        description="重置密码后将同时刷新 token_valid_after，令该账号所有旧设备会话立即失效。"
+        onClose={() => setResetTarget(null)}
+        maxWidthClass="max-w-md"
+        footer={
+          <>
+            <Button variant="secondary" size="sm" onClick={() => setResetTarget(null)}>
+              取消
+            </Button>
+            <Button
+              variant="primary"
+              size="sm"
+              loading={resetPwdMutation.isPending}
+              disabled={resetPasswordVal.length < 8}
+              onClick={() => {
+                if (resetTarget) {
+                  resetPwdMutation.mutate({ id: resetTarget.id, newPassword: resetPasswordVal });
+                }
+              }}
+            >
+              确认重置
+            </Button>
+          </>
+        }
+      >
+        <label className="block space-y-1 text-xs">
+          <span className="font-medium text-slate-700">新密码（至少 8 位）</span>
+          <input
+            type="password"
+            minLength={8}
+            value={resetPasswordVal}
+            onChange={(e) => setResetPasswordVal(e.target.value)}
+            placeholder="请输入新密码"
+            className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-sky-500 focus:outline-none"
+          />
+        </label>
+      </Modal>
+
+      <ConfirmDialog
+        open={Boolean(forceLogoutTarget)}
+        title="强制下线确认"
+        description={
+          forceLogoutTarget
+            ? `确定强制账号「${forceLogoutTarget.username}」在所有设备立即下线吗？该操作将吊销其全部现有登录凭证。`
+            : ""
+        }
+        confirmLabel="确认强制下线"
+        danger={true}
+        loading={forceLogoutMutation.isPending}
+        onCancel={() => setForceLogoutTarget(null)}
+        onConfirm={() => {
+          if (forceLogoutTarget) {
+            forceLogoutMutation.mutate(forceLogoutTarget.id);
+          }
         }}
       />
     </div>

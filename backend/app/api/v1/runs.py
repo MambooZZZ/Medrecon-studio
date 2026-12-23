@@ -74,6 +74,8 @@ def list_runs_endpoint(
     request: Request,
     project_id: uuid.UUID | None = Query(default=None),
     volume_id: uuid.UUID | None = Query(default=None),
+    batch_id: uuid.UUID | None = Query(default=None),
+    review_status: str | None = Query(default=None),
     run_status: str | None = Query(default=None, alias="status"),
     page: int = Query(default=1, ge=1),
     size: int = Query(default=20, ge=1, le=100),
@@ -89,6 +91,8 @@ def list_runs_endpoint(
         current_user=current_user,
         project_id=project_id,
         run_status=run_status,
+        batch_id=batch_id,
+        review_status=review_status,
         ip_address=ip,
     )
     return PaginatedResponse(items=items, total=total, page=page, size=size)

@@ -8,14 +8,20 @@ import { Button } from "./components/ui/Button";
 import { Card } from "./components/ui/Card";
 import { AdminAuditPage } from "./pages/AdminAuditPage";
 import { AdminCategoriesPage } from "./pages/AdminCategoriesPage";
+import { AdminOpsPage } from "./pages/AdminOpsPage";
 import { AdminProjectsPage } from "./pages/AdminProjectsPage";
 import { AdminUsersPage } from "./pages/AdminUsersPage";
+import { BatchDetailPage } from "./pages/BatchDetailPage";
+import { BatchesPage } from "./pages/BatchesPage";
 import { ClinicalRecordDetailPage } from "./pages/ClinicalRecordDetailPage";
 import { ClinicalRecordsPage } from "./pages/ClinicalRecordsPage";
 import { DashboardPage } from "./pages/DashboardPage";
 import { EvaluationsPage } from "./pages/EvaluationsPage";
+import { HelpPage } from "./pages/HelpPage";
 import { LoginPage } from "./pages/LoginPage";
 import { PatientsPage } from "./pages/PatientsPage";
+import { RecycleBinPage } from "./pages/RecycleBinPage";
+import { ReviewsPage } from "./pages/ReviewsPage";
 import { RunDetailPage } from "./pages/RunDetailPage";
 import { RunsPage } from "./pages/RunsPage";
 import { VolumeDetailPage } from "./pages/VolumeDetailPage";
@@ -153,6 +159,66 @@ export function App() {
                 <ProtectedRoute>
                   <SidebarLayout>
                     <EvaluationsPage />
+                  </SidebarLayout>
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/reviews"
+              element={
+                <ProtectedRoute>
+                  <SidebarLayout>
+                    <ReviewsPage />
+                  </SidebarLayout>
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/batches"
+              element={
+                <ProtectedRoute>
+                  <SidebarLayout>
+                    <BatchesPage />
+                  </SidebarLayout>
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/batches/:batchId"
+              element={
+                <ProtectedRoute>
+                  <SidebarLayout>
+                    <BatchDetailPage />
+                  </SidebarLayout>
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/recycle-bin"
+              element={
+                <ProtectedRoute allowedRoles={["ADMIN", "RESEARCHER"]}>
+                  <SidebarLayout>
+                    <RecycleBinPage />
+                  </SidebarLayout>
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/help"
+              element={
+                <ProtectedRoute>
+                  <SidebarLayout>
+                    <HelpPage />
+                  </SidebarLayout>
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/admin/ops"
+              element={
+                <ProtectedRoute allowedRoles={["ADMIN"]}>
+                  <SidebarLayout>
+                    <AdminOpsPage />
                   </SidebarLayout>
                 </ProtectedRoute>
               }

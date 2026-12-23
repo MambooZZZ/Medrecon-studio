@@ -6,11 +6,13 @@ import {
   AlertCircle,
   AlertTriangle,
   ArrowLeft,
+  CheckCircle2,
   Download,
   Eye,
   GitCompare,
   Loader2,
   ShieldCheck,
+  ShieldX,
   Upload,
   Workflow,
 } from "lucide-react";
@@ -28,6 +30,7 @@ import { Badge } from "../components/ui/Badge";
 import { Button } from "../components/ui/Button";
 import { Card, CardHeader, CardTitle } from "../components/ui/Card";
 import { EmptyState } from "../components/ui/EmptyState";
+import { Modal } from "../components/ui/Modal";
 
 export function VolumeDetailPage() {
   const { volumeId = "" } = useParams<{ volumeId: string }>();
@@ -40,6 +43,10 @@ export function VolumeDetailPage() {
   const [gtSuccess, setGtSuccess] = useState<string | null>(null);
   const [showGtOverlay, setShowGtOverlay] = useState<boolean>(true);
   const [downloadingDeid, setDownloadingDeid] = useState<boolean>(false);
+  const [deidApproveNote, setDeidApproveNote] = useState<string>("");
+  const [rejectModalOpen, setRejectModalOpen] = useState<boolean>(false);
+  const [deidRejectReason, setDeidRejectReason] = useState<string>("");
+  const [deidMsg, setDeidMsg] = useState<{ kind: "ok" | "err"; text: string } | null>(null);
 
   const { data: volume, isLoading, error } = useQuery({
     queryKey: ["volume", volumeId],
@@ -85,6 +92,48 @@ export function VolumeDetailPage() {
       setGtSuccess(null);
       setGtError(err instanceof Error ? err.message : "参考掩码上传失败");
       if (gtInputRef.current) gtInputRef.current.value = "";
+    },
+  });
+
+  const approveDeidMutation = useMutation({
+    mutationFn: async () => {
+      const { data, error: apiErr } = await apiClient.POST("/api/v1/volumes/{volume_id}/approve-deid", {
+        params: { path: { volume_id: volumeId } },
+        body: { note: deidApproveNote.trim() || null },
+      });
+      if (apiErr || !data) throw new Error(extractErrorMessage(apiErr, "门禁一脱敏放行失败"));
+      return data;
+    },
+    onSuccess: () => {
+      setDeidApproveNote("");
+      setDeidMsg({ kind: "ok", text: "已通过门禁一脱敏复核放行，病例已转为「已就绪（READY）」，可立即发起三维重建。" });
+      void queryClient.invalidateQueries({ queryKey: ["volume", volumeId] });
+      void queryClient.invalidateQueries({ queryKey: ["volumes"] });
+      void queryClient.invalidateQueries({ queryKey: ["notifications-unread"] });
+    },
+    onError: (err) => {
+      setDeidMsg({ kind: "err", text: err instanceof Error ? err.message : "放行失败" });
+    },
+  });
+
+  const rejectDeidMutation = useMutation({
+    mutationFn: async () => {
+      const { data, error: apiErr } = await apiClient.POST("/api/v1/volumes/{volume_id}/reject-deid", {
+        params: { path: { volume_id: volumeId } },
+        body: { reason: deidRejectReason.trim() },
+      });
+      if (apiErr || !data) throw new Error(extractErrorMessage(apiErr, "拒绝放行失败"));
+      return data;
+    },
+    onSuccess: () => {
+      setRejectModalOpen(false);
+      setDeidRejectReason("");
+      setDeidMsg({ kind: "ok", text: "已拒绝放行该 DICOM 病例并置为「脱敏未通过（REJECTED）」。" });
+      void queryClient.invalidateQueries({ queryKey: ["volume", volumeId] });
+      void queryClient.invalidateQueries({ queryKey: ["volumes"] });
+    },
+    onError: (err) => {
+      setDeidMsg({ kind: "err", text: err instanceof Error ? err.message : "拒绝放行失败" });
     },
   });
 
@@ -185,6 +234,8 @@ export function VolumeDetailPage() {
                   ? "success"
                   : volume.status === "INGESTING"
                   ? "info"
+                  : volume.status === "PENDING_DEID_REVIEW"
+                  ? "warning"
                   : "danger"
               }
               dot
@@ -194,6 +245,10 @@ export function VolumeDetailPage() {
                 ? "已就绪"
                 : volume.status === "INGESTING"
                 ? "入库中"
+                : volume.status === "PENDING_DEID_REVIEW"
+                ? "待脱敏复核"
+                : volume.status === "REJECTED"
+                ? "脱敏未通过"
                 : volume.status}
             </Badge>
             <span className="mono rounded-md bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-600">
@@ -202,7 +257,7 @@ export function VolumeDetailPage() {
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            {volume.status === "READY" && (
+            {(volume.status === "READY" || volume.status === "PENDING_DEID_REVIEW") && (
               <Link to={`/evaluations?volumeId=${volume.id}`}>
                 <Button variant="secondary" size="sm">
                   <GitCompare className="h-3.5 w-3.5" />
@@ -239,11 +294,81 @@ export function VolumeDetailPage() {
         )}
       </Card>
 
-      {volume.status === "FAILED" && (
+      {(volume.status === "FAILED" || volume.status === "REJECTED") && (
         <div className="flex items-center gap-2 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">
           <AlertCircle className="h-4 w-4 shrink-0" />
-          <span>入库失败：{volume.error_message ?? "未知错误"}</span>
+          <span>
+            {volume.status === "REJECTED" ? "门禁一脱敏未通过：" : "入库失败："}
+            {volume.error_message ?? "未知错误"}
+          </span>
         </div>
+      )}
+
+      {deidMsg && (
+        <div
+          className={`flex items-center gap-2 rounded-xl border px-4 py-3 text-sm ${
+            deidMsg.kind === "ok"
+              ? "border-emerald-200 bg-emerald-50 text-emerald-700"
+              : "border-rose-200 bg-rose-50 text-rose-700"
+          }`}
+        >
+          {deidMsg.kind === "ok" ? (
+            <CheckCircle2 className="h-4 w-4 shrink-0" />
+          ) : (
+            <AlertCircle className="h-4 w-4 shrink-0" />
+          )}
+          <span>{deidMsg.text}</span>
+        </div>
+      )}
+
+      {/* Gate 1: DICOM De-identification Review & Release Banner */}
+      {volume.status === "PENDING_DEID_REVIEW" && (
+        <Card className="border-amber-200 bg-amber-50/70 p-4">
+          <div className="flex flex-wrap items-start justify-between gap-4">
+            <div className="space-y-1">
+              <div className="flex items-center gap-2 text-sm font-semibold text-amber-900">
+                <ShieldCheck className="h-4 w-4 text-amber-600" />
+                门禁一：DICOM 脱敏复核放行
+              </div>
+              <p className="m-0 text-xs leading-relaxed text-amber-800">
+                该病例为 DICOM 压缩包入库，已完成 PS3.15 字段清理与 RAS+ 转换，但在人工核验确认无明文 PHI 残留并放行前，系统将拦截任何重建任务（409 DEID_REVIEW_REQUIRED）。
+              </p>
+            </div>
+            {canWrite && (
+              <div className="flex flex-wrap items-center gap-2">
+                <input
+                  value={deidApproveNote}
+                  onChange={(e) => setDeidApproveNote(e.target.value)}
+                  placeholder="复核备注（可选）"
+                  className="w-48 rounded-lg border border-amber-300 bg-white px-2.5 py-1.5 text-xs text-slate-800 focus:border-sky-500 focus:outline-none"
+                />
+                <Button
+                  variant="primary"
+                  size="sm"
+                  loading={approveDeidMutation.isPending}
+                  onClick={() => {
+                    setDeidMsg(null);
+                    approveDeidMutation.mutate();
+                  }}
+                >
+                  <CheckCircle2 className="h-3.5 w-3.5" />
+                  确认放行（READY）
+                </Button>
+                <Button
+                  variant="danger"
+                  size="sm"
+                  onClick={() => {
+                    setDeidMsg(null);
+                    setRejectModalOpen(true);
+                  }}
+                >
+                  <ShieldX className="h-3.5 w-3.5" />
+                  拒绝放行
+                </Button>
+              </div>
+            )}
+          </div>
+        </Card>
       )}
 
       {meta && meta.hu_valid === false && (
@@ -264,7 +389,7 @@ export function VolumeDetailPage() {
         </div>
       )}
 
-      {volume.status === "READY" && (
+      {(volume.status === "READY" || volume.status === "PENDING_DEID_REVIEW") && (
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
           {/* Ground Truth binding card */}
           <Card>
@@ -408,7 +533,7 @@ export function VolumeDetailPage() {
       )}
 
       {/* Dark diagnostic NiiVue viewport */}
-      {volume.status === "READY" && volume.raw_artifact_id && (
+      {(volume.status === "READY" || volume.status === "PENDING_DEID_REVIEW") && volume.raw_artifact_id && (
         gtArtifact && showGtOverlay ? (
           <NiiVueViewer
             baseVolumeArtifactId={volume.raw_artifact_id}
@@ -517,6 +642,39 @@ export function VolumeDetailPage() {
           </table>
         </div>
       </Card>
+      <Modal
+        open={rejectModalOpen}
+        onClose={() => setRejectModalOpen(false)}
+        title="拒绝 DICOM 脱敏放行"
+        description="拒绝后病例将标记为「脱敏未通过（REJECTED）」，不可发起三维重建，并通知上传者与关联委托人。"
+        footer={
+          <>
+            <Button variant="secondary" size="sm" onClick={() => setRejectModalOpen(false)}>
+              取消
+            </Button>
+            <Button
+              variant="danger"
+              size="sm"
+              loading={rejectDeidMutation.isPending}
+              disabled={deidRejectReason.trim().length < 2}
+              onClick={() => rejectDeidMutation.mutate()}
+            >
+              确认拒绝放行
+            </Button>
+          </>
+        }
+      >
+        <label className="block space-y-1 text-xs">
+          <span className="font-medium text-slate-700">拒绝原因（必填）</span>
+          <textarea
+            rows={3}
+            value={deidRejectReason}
+            onChange={(e) => setDeidRejectReason(e.target.value)}
+            placeholder="请说明存在的问题（如疑似像素烧录文字、扫描序列错误等）..."
+            className="w-full rounded-lg border border-slate-200 px-3 py-2 text-xs text-slate-900 focus:border-sky-500 focus:outline-none"
+          />
+        </label>
+      </Modal>
     </div>
   );
 }

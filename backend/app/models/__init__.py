@@ -11,6 +11,14 @@ from app.models.clinical import (
     ProjectMember,
 )
 from app.models.evaluation import EvaluationComparison
+from app.models.governance import (
+    Batch,
+    ConsultationMessage,
+    Notification,
+    ReviewComment,
+    ReviewTask,
+    SystemSetting,
+)
 from app.models.pipeline import NodeExecution, PipelineRun, PipelineTemplate
 from app.models.user import User
 from app.models.volume import Volume
@@ -19,15 +27,21 @@ __all__ = [
     "Artifact",
     "AuditLog",
     "Base",
+    "Batch",
     "ClinicalCategory",
     "ClinicalRecord",
+    "ConsultationMessage",
     "EvaluationComparison",
     "NodeExecution",
+    "Notification",
     "Patient",
     "PipelineRun",
     "PipelineTemplate",
     "Project",
     "ProjectMember",
+    "ReviewComment",
+    "ReviewTask",
+    "SystemSetting",
     "User",
     "Volume",
 ]

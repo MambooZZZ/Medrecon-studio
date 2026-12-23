@@ -90,7 +90,7 @@ def ensure_project_access(
     resource_type: str = "project",
     resource_id: uuid.UUID | str | None = None,
 ) -> Project | None:
-    """Enforce project visibility whitelist. Commits audit log before raising 403."""
+    """Enforce project visibility whitelist. Logs denial in an isolated short transaction before raising 403."""
     if project_id is None:
         return None
 
@@ -116,20 +116,23 @@ def ensure_project_access(
     if member is not None:
         return project
 
-    record_audit_log(
-        db,
-        action="PROJECT_ACCESS_DENIED",
-        resource_type=resource_type,
-        user_id=user.id,
-        resource_id=str(resource_id or project.id),
-        detail={
-            "project_id": str(project.id),
-            "project_code": project.code,
-            "role": user.role,
-        },
-        ip_address=ip_address,
-    )
-    db.commit()
+    # Use an independent short session on the same bind so we never accidentally commit
+    # an in-progress caller transaction when rejecting access.
+    with Session(bind=db.get_bind(), autoflush=False, autocommit=False) as audit_db:
+        record_audit_log(
+            audit_db,
+            action="PROJECT_ACCESS_DENIED",
+            resource_type=resource_type,
+            user_id=user.id,
+            resource_id=str(resource_id or project.id),
+            detail={
+                "project_id": str(project.id),
+                "project_code": project.code,
+                "role": user.role,
+            },
+            ip_address=ip_address,
+        )
+        audit_db.commit()
     raise AppError(
         status_code=status.HTTP_403_FORBIDDEN,
         code="PROJECT_ACCESS_DENIED",

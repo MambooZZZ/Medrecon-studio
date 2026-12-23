@@ -1,4 +1,4 @@
-"""Synchronous self-contained offline HTML report generator (Jinja2 + Base64 inline PNG)."""
+"""Unified report ViewModel builder and synchronous self-contained offline HTML report generator."""
 
 from __future__ import annotations
 
@@ -20,12 +20,15 @@ from sqlalchemy.orm import Session
 from app.core.errors import AppError
 from app.core.storage import StorageBackend
 from app.models.artifact import Artifact
+from app.models.clinical import ClinicalRecord
 from app.models.evaluation import EvaluationComparison
+from app.models.governance import ReviewComment, ReviewTask
 from app.models.pipeline import NodeExecution, PipelineRun
 from app.models.user import User
 from app.models.volume import Volume
 from app.schemas.volume import ArtifactRead
 from app.services.audit_service import record_audit_log
+from app.services.setting_service import get_report_org_title
 
 _TEMPLATE_DIR = Path(__file__).resolve().parents[1] / "templates"
 _JINJA_ENV = Environment(
@@ -47,6 +50,26 @@ _STATUS_META: dict[str, tuple[str, str]] = {
     "FAILED": ("失败", "pill-err"),
     "CANCELLED": ("已取消", "pill-warn"),
     "SKIPPED": ("已跳过", "pill-muted"),
+}
+
+_REVIEW_STATUS_META: dict[str, tuple[str, str]] = {
+    "PENDING_REVIEW": ("待审阅", "pill-warn"),
+    "IN_REVIEW": ("审阅中", "pill-info"),
+    "REWORK_REQUIRED": ("需返工", "pill-err"),
+    "APPROVED": ("已签收定稿", "pill-ok"),
+}
+
+_DEFECT_TYPE_LABELS: dict[str, str] = {
+    "TABLE_RESIDUAL": "检查床残留",
+    "HOLE": "表面孔洞",
+    "VESSEL_LEAK": "血管/软组织误连",
+    "OFFSET": "空间偏移",
+    "OTHER": "其他缺陷",
+}
+
+_SEVERITY_LABELS: dict[str, tuple[str, str]] = {
+    "MINOR": ("轻微提示", "pill-info"),
+    "MAJOR_REWORK": ("必须返工", "pill-err"),
 }
 
 
@@ -74,31 +97,137 @@ def _build_watermark_svg_encoded(text: str) -> str:
     return urllib.parse.quote(svg, safe="")
 
 
-def generate_run_html_report(
+def _resolve_linked_clinical_record(db: Session, run: PipelineRun) -> ClinicalRecord | None:
+    record = db.execute(
+        select(ClinicalRecord)
+        .where(
+            ClinicalRecord.deleted_at.is_(None),
+            ClinicalRecord.primary_run_id == run.id,
+        )
+        .order_by(ClinicalRecord.updated_at.desc())
+        .limit(1)
+    ).scalar_one_or_none()
+    if record is not None:
+        return record
+    return db.execute(
+        select(ClinicalRecord)
+        .where(
+            ClinicalRecord.deleted_at.is_(None),
+            ClinicalRecord.volume_id == run.volume_id,
+            ClinicalRecord.reference_plan.is_not(None),
+        )
+        .order_by(ClinicalRecord.updated_at.desc())
+        .limit(1)
+    ).scalar_one_or_none()
+
+
+def _build_precheck_context(record: ClinicalRecord | None) -> dict[str, Any] | None:
+    if record is None:
+        return None
+    ref = record.reference_plan if isinstance(record.reference_plan, dict) else None
+    rule_plan = ref.get("rule_plan") if isinstance(ref, dict) and isinstance(ref.get("rule_plan"), dict) else None
+    grade = str(rule_plan.get("severity_grade") or "") if rule_plan else ""
+    grade_pill = "pill-muted"
+    if grade in ("PASS", "READY"):
+        grade_pill = "pill-ok"
+    elif grade in ("WARN", "PARTIAL"):
+        grade_pill = "pill-warn"
+    elif grade in ("BLOCK", "INCOMPLETE"):
+        grade_pill = "pill-err"
+
+    return {
+        "record_no": record.record_no,
+        "anatomy_region": record.anatomy_region,
+        "clinical_purpose": record.clinical_purpose,
+        "priority": "加急" if record.priority == "URGENT" else "常规",
+        "status": record.status,
+        "findings_markdown": record.findings_markdown,
+        "has_plan": rule_plan is not None,
+        "scale_type": ref.get("scale_type") if ref else None,
+        "scale_label": (
+            "交付质控预检"
+            if ref and ref.get("scale_type") == "recon_qc_precheck"
+            else ("科研复现预检" if ref and ref.get("scale_type") == "benchmark_protocol" else (ref.get("scale_type") if ref else None))
+        ),
+        "severity_grade": grade or "—",
+        "grade_pill": grade_pill,
+        "summary": str(rule_plan.get("summary") or "") if rule_plan else "",
+        "recommendations": list(rule_plan.get("action_items") or rule_plan.get("recommendations") or []) if rule_plan else [],
+        "warnings": list(rule_plan.get("risk_flags") or rule_plan.get("warnings") or []) if rule_plan else [],
+    }
+
+
+def _build_review_context(db: Session, run: PipelineRun) -> dict[str, Any] | None:
+    latest_task = db.execute(
+        select(ReviewTask)
+        .where(ReviewTask.run_id == run.id)
+        .order_by(ReviewTask.round_no.desc(), ReviewTask.created_at.desc())
+        .limit(1)
+    ).scalar_one_or_none()
+    if latest_task is None:
+        return None
+
+    comments = list(
+        db.execute(
+            select(ReviewComment)
+            .where(ReviewComment.review_task_id == latest_task.id)
+            .order_by(ReviewComment.created_at.asc())
+        )
+        .scalars()
+        .all()
+    )
+    user_ids = {latest_task.submitted_by, latest_task.assignee_id}
+    if latest_task.reviewed_by:
+        user_ids.add(latest_task.reviewed_by)
+    for c in comments:
+        user_ids.add(c.author_id)
+    user_map = {
+        u.id: (u.display_name or u.username)
+        for u in db.execute(select(User).where(User.id.in_(user_ids))).scalars().all()
+    }
+
+    st_label, st_pill = _REVIEW_STATUS_META.get(latest_task.status, (latest_task.status, "pill-muted"))
+    comment_rows = []
+    for c in comments:
+        sev_label, sev_pill = _SEVERITY_LABELS.get(c.severity, (c.severity, "pill-muted"))
+        coords_text = "—"
+        if isinstance(c.ras_coords, list) and len(c.ras_coords) == 3:
+            coords_text = f"({c.ras_coords[0]:.2f}, {c.ras_coords[1]:.2f}, {c.ras_coords[2]:.2f}) mm"
+        comment_rows.append(
+            {
+                "defect_label": _DEFECT_TYPE_LABELS.get(c.defect_type, c.defect_type),
+                "severity_label": sev_label,
+                "severity_pill": sev_pill,
+                "ras_coords_text": coords_text,
+                "content": c.content,
+                "author_name": user_map.get(c.author_id, "—"),
+                "created_at": c.created_at.strftime("%Y-%m-%d %H:%M:%S"),
+            }
+        )
+
+    return {
+        "round_no": latest_task.round_no,
+        "status": latest_task.status,
+        "status_label": st_label,
+        "pill_class": st_pill,
+        "submitted_by_name": user_map.get(latest_task.submitted_by, "—"),
+        "assignee_name": user_map.get(latest_task.assignee_id, "—"),
+        "reviewed_by_name": user_map.get(latest_task.reviewed_by, "—") if latest_task.reviewed_by else "待签核",
+        "reviewed_at": latest_task.reviewed_at.strftime("%Y-%m-%d %H:%M:%S UTC") if latest_task.reviewed_at else "—",
+        "decision_note": latest_task.decision_note or "—",
+        "comments": comment_rows,
+    }
+
+
+def build_report_context(
     db: Session,
     storage: StorageBackend,
     *,
-    run_id: uuid.UUID,
+    run: PipelineRun,
+    volume: Volume,
     current_user: User,
-    ip_address: str | None = None,
-) -> ArtifactRead:
-    run = db.execute(
-        select(PipelineRun).where(PipelineRun.id == run_id, PipelineRun.deleted_at.is_(None))
-    ).scalar_one_or_none()
-    if run is None:
-        raise AppError(
-            status_code=status.HTTP_404_NOT_FOUND,
-            code="RUN_NOT_FOUND",
-            message="未找到指定的重建运行记录",
-        )
-    volume = db.get(Volume, run.volume_id)
-    if volume is None:
-        raise AppError(
-            status_code=status.HTTP_404_NOT_FOUND,
-            code="VOLUME_NOT_FOUND",
-            message="未找到关联的病例体数据",
-        )
-
+) -> dict[str, Any]:
+    """Assemble the unified report ViewModel (geometry, DAG, evals, screenshots, QC precheck, Gate 2 review)."""
     nodes = list(
         db.execute(select(NodeExecution).where(NodeExecution.run_id == run.id)).scalars().all()
     )
@@ -119,7 +248,6 @@ def generate_run_html_report(
     )
     run_art_ids = [a.id for a in artifacts]
 
-    # Collect geometry summary from latest mask, mesh, and export metrics artifacts
     mask_vol: float | None = None
     pre_decim_vol: float | None = None
     area_cm2: float | None = None
@@ -156,7 +284,6 @@ def generate_run_html_report(
         "faces_text": faces_text,
     }
 
-    # Embed SCREENSHOT_PNG artifacts as Base64 data URIs
     screenshots: list[dict[str, str]] = []
     for a in artifacts:
         if a.artifact_type != "SCREENSHOT_PNG":
@@ -178,7 +305,6 @@ def generate_run_html_report(
             }
         )
 
-    # Fetch related evaluation comparisons touching any artifact from this Run
     eval_items: list[dict[str, str]] = []
     if run_art_ids:
         eval_rows = list(
@@ -244,36 +370,79 @@ def generate_run_html_report(
             }
         )
 
+    linked_record = _resolve_linked_clinical_record(db, run)
+    precheck_ctx = _build_precheck_context(linked_record)
+    review_ctx = _build_review_context(db, run)
+    org_title = get_report_org_title(db)
     watermark_text = f"内部临床参考 · {current_user.username} · {now.strftime('%Y-%m-%d %H:%M')}"
-    template = _JINJA_ENV.get_template("run_report.html")
-    html = template.render(
-        volume_code=volume.code,
-        run_id_short=str(run.id)[:8],
-        run_status_label=run_status_label,
-        exported_by=current_user.username,
-        generated_at=generated_at,
-        watermark_svg_encoded=_build_watermark_svg_encoded(watermark_text),
-        source_format=volume.source_format,
-        modality=volume.modality,
-        orientation_codes=spatial.get("orientation_codes", "RAS"),
-        shape_text="×".join(str(x) for x in spatial.get("shape", [])) or "—",
-        spacing_text=", ".join(str(x) for x in spatial.get("spacing_mm", [])) or "—",
-        hu_range_text=f"[{spatial.get('hu_min', '—')}, {spatial.get('hu_max', '—')}] HU",
-        hu_valid=bool(spatial.get("hu_valid", False)),
-        deid_profile=str(deid.get("profile") or "头字段清理与 RAS+ 规范化"),
-        stripped_count=int(deid.get("stripped_header_field_count", 0)),
-        private_removed=deid.get("private_tags_removed_total"),
-        date_shift_days=deid.get("date_shift_days"),
-        skipped_series_count=len(deid.get("skipped_series") or []),
-        deid_warnings=list(deid.get("warnings") or []),
-        geometry=geometry,
-        cache_hit_count=sum(1 for n in nodes_sorted if n.cache_hit),
-        parent_run_id=str(run.parent_run_id)[:8] if run.parent_run_id else None,
-        nodes=node_rows,
-        evaluations=eval_items,
-        screenshots=screenshots,
-        disclaimer=CLINICAL_DISCLAIMER,
+
+    return {
+        "org_title": org_title,
+        "volume_code": volume.code,
+        "run_id_short": str(run.id)[:8],
+        "run_status_label": run_status_label,
+        "exported_by": current_user.username,
+        "generated_at": generated_at,
+        "watermark_svg_encoded": _build_watermark_svg_encoded(watermark_text),
+        "source_format": volume.source_format,
+        "modality": volume.modality,
+        "orientation_codes": spatial.get("orientation_codes", "RAS"),
+        "shape_text": "×".join(str(x) for x in spatial.get("shape", [])) or "—",
+        "spacing_text": ", ".join(str(x) for x in spatial.get("spacing_mm", [])) or "—",
+        "hu_range_text": f"[{spatial.get('hu_min', '—')}, {spatial.get('hu_max', '—')}] HU",
+        "hu_valid": bool(spatial.get("hu_valid", False)),
+        "deid_profile": str(deid.get("profile") or "头字段清理与 RAS+ 规范化"),
+        "stripped_count": int(deid.get("stripped_header_field_count", 0)),
+        "private_removed": deid.get("private_tags_removed_total"),
+        "date_shift_days": deid.get("date_shift_days"),
+        "skipped_series_count": len(deid.get("skipped_series") or []),
+        "deid_warnings": list(deid.get("warnings") or []),
+        "geometry": geometry,
+        "cache_hit_count": sum(1 for n in nodes_sorted if n.cache_hit),
+        "parent_run_id": str(run.parent_run_id)[:8] if run.parent_run_id else None,
+        "nodes": node_rows,
+        "evaluations": eval_items,
+        "screenshots": screenshots,
+        "precheck": precheck_ctx,
+        "review": review_ctx,
+        "disclaimer": CLINICAL_DISCLAIMER,
+    }
+
+
+def generate_run_html_report(
+    db: Session,
+    storage: StorageBackend,
+    *,
+    run_id: uuid.UUID,
+    current_user: User,
+    ip_address: str | None = None,
+) -> ArtifactRead:
+    run = db.execute(
+        select(PipelineRun).where(PipelineRun.id == run_id, PipelineRun.deleted_at.is_(None))
+    ).scalar_one_or_none()
+    if run is None:
+        raise AppError(
+            status_code=status.HTTP_404_NOT_FOUND,
+            code="RUN_NOT_FOUND",
+            message="未找到指定的重建运行记录",
+        )
+    volume = db.get(Volume, run.volume_id)
+    if volume is None:
+        raise AppError(
+            status_code=status.HTTP_404_NOT_FOUND,
+            code="VOLUME_NOT_FOUND",
+            message="未找到关联的病例体数据",
+        )
+
+    context = build_report_context(
+        db,
+        storage,
+        run=run,
+        volume=volume,
+        current_user=current_user,
     )
+    template = _JINJA_ENV.get_template("run_report.html")
+    html = template.render(**context)
 
     art_id = uuid.uuid4()
     work_dir = storage.make_temp_work_dir(prefix=f"rep_{run_id.hex[:8]}_")
@@ -296,8 +465,10 @@ def generate_run_html_report(
             size_bytes=size_bytes,
             artifact_metadata={
                 "format": "html",
-                "screenshot_count": len(screenshots),
-                "evaluation_count": len(eval_items),
+                "screenshot_count": len(context["screenshots"]),
+                "evaluation_count": len(context["evaluations"]),
+                "has_precheck": bool(context["precheck"] and context["precheck"]["has_plan"]),
+                "review_status": context["review"]["status"] if context["review"] else "NONE",
                 "generated_by": current_user.username,
             },
         )
@@ -311,7 +482,8 @@ def generate_run_html_report(
             detail={
                 "run_id": str(run.id),
                 "format": "html",
-                "screenshot_count": len(screenshots),
+                "screenshot_count": len(context["screenshots"]),
+                "review_status": context["review"]["status"] if context["review"] else "NONE",
             },
             ip_address=ip_address,
         )

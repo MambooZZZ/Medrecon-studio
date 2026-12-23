@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import uuid
+from datetime import UTC, datetime
 
 from fastapi import status
 from sqlalchemy import func, or_, select
@@ -13,6 +14,7 @@ from app.core.security import hash_password
 from app.models.user import User
 from app.schemas.admin import UserCreate, UserUpdate
 from app.schemas.auth import UserRead
+from app.schemas.governance import SecurityActionResponse
 from app.services.audit_service import record_audit_log
 
 
@@ -92,6 +94,68 @@ def create_user(
     return UserRead.model_validate(user)
 
 
+def reset_user_password(
+    db: Session,
+    *,
+    target_user_id: uuid.UUID,
+    new_password: str,
+    current_user: User,
+    ip_address: str | None = None,
+) -> SecurityActionResponse:
+    user = db.execute(
+        select(User).where(User.id == target_user_id).with_for_update()
+    ).scalar_one_or_none()
+    if user is None:
+        raise AppError(
+            status_code=status.HTTP_404_NOT_FOUND,
+            code="USER_NOT_FOUND",
+            message="未找到指定的用户账号",
+        )
+    user.password_hash = hash_password(new_password)
+    user.token_valid_after = datetime.now(UTC)
+    record_audit_log(
+        db,
+        action="USER_PASSWORD_RESET",
+        resource_type="user",
+        user_id=current_user.id,
+        resource_id=str(user.id),
+        detail={"username": user.username},
+        ip_address=ip_address,
+    )
+    db.commit()
+    return SecurityActionResponse(message=f"已重置用户 {user.username} 的密码并注销其历史会话")
+
+
+def force_logout_user(
+    db: Session,
+    *,
+    target_user_id: uuid.UUID,
+    current_user: User,
+    ip_address: str | None = None,
+) -> SecurityActionResponse:
+    user = db.execute(
+        select(User).where(User.id == target_user_id).with_for_update()
+    ).scalar_one_or_none()
+    if user is None:
+        raise AppError(
+            status_code=status.HTTP_404_NOT_FOUND,
+            code="USER_NOT_FOUND",
+            message="未找到指定的用户账号",
+        )
+    user.token_valid_after = datetime.now(UTC)
+    record_audit_log(
+        db,
+        action="USER_FORCE_LOGOUT",
+        resource_type="user",
+        user_id=current_user.id,
+        resource_id=str(user.id),
+        detail={"username": user.username},
+        ip_address=ip_address,
+    )
+    db.commit()
+    return SecurityActionResponse(message=f"已强制用户 {user.username} 全部设备下线")
+
+
 def update_user(
     db: Session,
     *,
@@ -155,3 +219,65 @@ def update_user(
         db.refresh(user)
 
     return UserRead.model_validate(user)
+
+
+def reset_user_password(
+    db: Session,
+    *,
+    target_user_id: uuid.UUID,
+    new_password: str,
+    current_user: User,
+    ip_address: str | None = None,
+) -> SecurityActionResponse:
+    user = db.execute(
+        select(User).where(User.id == target_user_id).with_for_update()
+    ).scalar_one_or_none()
+    if user is None:
+        raise AppError(
+            status_code=status.HTTP_404_NOT_FOUND,
+            code="USER_NOT_FOUND",
+            message="未找到指定的用户账号",
+        )
+    user.password_hash = hash_password(new_password)
+    user.token_valid_after = datetime.now(UTC)
+    record_audit_log(
+        db,
+        action="USER_PASSWORD_RESET",
+        resource_type="user",
+        user_id=current_user.id,
+        resource_id=str(user.id),
+        detail={"username": user.username},
+        ip_address=ip_address,
+    )
+    db.commit()
+    return SecurityActionResponse(message=f"已重置用户 {user.username} 的密码并注销其历史会话")
+
+
+def force_logout_user(
+    db: Session,
+    *,
+    target_user_id: uuid.UUID,
+    current_user: User,
+    ip_address: str | None = None,
+) -> SecurityActionResponse:
+    user = db.execute(
+        select(User).where(User.id == target_user_id).with_for_update()
+    ).scalar_one_or_none()
+    if user is None:
+        raise AppError(
+            status_code=status.HTTP_404_NOT_FOUND,
+            code="USER_NOT_FOUND",
+            message="未找到指定的用户账号",
+        )
+    user.token_valid_after = datetime.now(UTC)
+    record_audit_log(
+        db,
+        action="USER_FORCE_LOGOUT",
+        resource_type="user",
+        user_id=current_user.id,
+        resource_id=str(user.id),
+        detail={"username": user.username},
+        ip_address=ip_address,
+    )
+    db.commit()
+    return SecurityActionResponse(message=f"已强制用户 {user.username} 全部设备下线")

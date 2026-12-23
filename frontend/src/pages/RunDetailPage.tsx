@@ -42,6 +42,7 @@ import {
 } from "../features/pipeline/useRunPolling";
 import { MetricsPanel } from "../features/viewer/MetricsPanel";
 import { NiiVueViewer } from "../features/viewer/NiiVueViewer";
+import { ReviewPanel } from "../features/review/ReviewPanel";
 import { Badge } from "../components/ui/Badge";
 import { Button } from "../components/ui/Button";
 import { Card, CardHeader, CardTitle } from "../components/ui/Card";
@@ -104,6 +105,7 @@ export function RunDetailPage() {
   const [cancelConfirmOpen, setCancelConfirmOpen] = useState<boolean>(false);
   const [actionMsg, setActionMsg] = useState<{ kind: "ok" | "err"; text: string } | null>(null);
   const [capturingShot, setCapturingShot] = useState<boolean>(false);
+  const [crosshairRas, setCrosshairRas] = useState<[number, number, number] | null>(null);
 
   const userTouchedLayersRef = useRef<boolean>(false);
 
@@ -781,6 +783,7 @@ export function RunDetailPage() {
             height={580}
             onCaptureScreenshot={handleCaptureScreenshot}
             capturingScreenshot={capturingShot}
+            onCrosshairChange={setCrosshairRas}
           />
         </div>
 
@@ -790,6 +793,13 @@ export function RunDetailPage() {
             activeMaskArtifact={activeMaskArtifact}
             activeMeshArtifact={activeMeshArtifact}
             selectedNode={selectedNodeExec}
+          />
+
+          <ReviewPanel
+            runId={run.id}
+            runStatus={run.status}
+            runTriggeredBy={run.triggered_by}
+            currentRasCoords={crosshairRas}
           />
 
           {/* Archived Screenshots & Offline Reports */}

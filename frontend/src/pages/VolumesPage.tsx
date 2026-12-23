@@ -24,20 +24,34 @@ function StatusBadge({ status }: { status: string }) {
   if (status === "READY") {
     return (
       <Badge variant="success" dot>
-        已就绪 READY
+        已就绪
       </Badge>
     );
   }
   if (status === "INGESTING") {
     return (
       <Badge variant="info" dot pulse>
-        入库中 INGESTING
+        入库中
+      </Badge>
+    );
+  }
+  if (status === "PENDING_DEID_REVIEW") {
+    return (
+      <Badge variant="warning" dot>
+        待脱敏复核
+      </Badge>
+    );
+  }
+  if (status === "REJECTED") {
+    return (
+      <Badge variant="danger" dot>
+        脱敏未通过
       </Badge>
     );
   }
   return (
     <Badge variant="danger" dot>
-      {status}
+      {status === "FAILED" ? "失败" : status}
     </Badge>
   );
 }
@@ -239,6 +253,7 @@ export function VolumesPage() {
               {[
                 { key: "ALL", label: "全部" },
                 { key: "READY", label: "已就绪" },
+                { key: "PENDING_DEID_REVIEW", label: "待脱敏复核" },
                 { key: "INGESTING", label: "入库中" },
                 { key: "FAILED", label: "失败" },
               ].map((tab) => (
