@@ -263,3 +263,36 @@ class OpsOverviewRead(BaseModel):
     pending_reviews_count: int = 0
     urgent_sla_hours: float = 4.0
     checked_at: datetime
+
+
+# ── Slimmed Consultation Messages (RECORD | PROJECT only) ────────────────────
+
+ConsultationScopeType = Literal["RECORD", "PROJECT"]
+ConsultationMsgType = Literal["TEXT", "IMAGE", "SNAPSHOT_REF"]
+
+
+class ConsultationMessageCreate(BaseModel):
+    scope_type: ConsultationScopeType
+    scope_id: uuid.UUID
+    msg_type: ConsultationMsgType = "TEXT"
+    content: str = Field(min_length=1, max_length=2000)
+    attachment_artifact_id: uuid.UUID | None = None
+
+
+class ConsultationMessageRead(BaseModel):
+    id: uuid.UUID
+    scope_type: str
+    scope_id: uuid.UUID
+    sender_id: uuid.UUID
+    sender_name: str | None = None
+    sender_role: str | None = None
+    msg_type: str
+    content: str
+    attachment_artifact_id: uuid.UUID | None = None
+    attachment_caption: str | None = None
+    created_at: datetime
+
+
+class ConsultationMessageListRead(BaseModel):
+    items: list[ConsultationMessageRead] = Field(default_factory=list)
+    total: int

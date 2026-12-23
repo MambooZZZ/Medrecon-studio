@@ -3,12 +3,14 @@ import { useSearchParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   AlertCircle,
+  Download,
   GitCompare,
   Loader2,
   Play,
 } from "lucide-react";
 import {
   apiClient,
+  downloadEvaluationsCsv,
   extractErrorMessage,
   type EvaluationRead,
 } from "../api/client";
@@ -54,6 +56,7 @@ export function EvaluationsPage() {
   const [candLabelsInput, setCandLabelsInput] = useState<string>("");
   const [selectedEvalId, setSelectedEvalId] = useState<string | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
+  const [exportingCsv, setExportingCsv] = useState<boolean>(false);
 
   const volumesQuery = useQuery({
     queryKey: ["volumes-ready-list", selectedProjectId || "all"],
@@ -264,10 +267,33 @@ export function EvaluationsPage() {
           </p>
         </div>
 
-        <label className="flex items-center gap-2 text-xs font-medium text-slate-600">
-          <span>当前病例</span>
-          <select
-            value={volumeId}
+        <div className="flex flex-wrap items-center gap-2.5">
+          <Button
+            variant="secondary"
+            size="sm"
+            loading={exportingCsv}
+            onClick={async () => {
+              setExportingCsv(true);
+              setFormError(null);
+              try {
+                await downloadEvaluationsCsv({
+                  projectId: selectedProjectId || undefined,
+                  volumeId: volumeId || undefined,
+                });
+              } catch (err) {
+                setFormError(err instanceof Error ? err.message : "导出 CSV 失败");
+              } finally {
+                setExportingCsv(false);
+              }
+            }}
+          >
+            <Download className="h-3.5 w-3.5" />
+            导出 CSV 汇总
+          </Button>
+          <label className="flex items-center gap-2 text-xs font-medium text-slate-600">
+            <span>当前病例</span>
+            <select
+              value={volumeId}
             onChange={(e) => handleVolumeChange(e.target.value)}
             className="mono rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-800 shadow-2xs focus:border-sky-500 focus:outline-none"
           >
@@ -277,7 +303,8 @@ export function EvaluationsPage() {
               </option>
             ))}
           </select>
-        </label>
+          </label>
+        </div>
       </div>
 
       {/* Create comparison bar */}

@@ -296,3 +296,24 @@
     3. `reviewer` 从顶栏通知铃铛直达委托核验台，在 NiiVue 切片画布拾取十字线坐标 `RAS (21.21, -24.20, -3.00) mm` 登记缺陷批注并打回返工；
     4. `researcher` 收到打回通知后对 Run `691a25a7` 执行「一键重跑」生成 Run `0fecf4b1`（9/9 节点 `缓存命中 · 0 ms`），提交第 2 轮审阅并巡检 `/recycle-bin`；
     5. `reviewer` 签收定稿第 2 轮并生成离线 HTML 报告 `report_db749e12.html`（实盘核验包含 9/9 `缓存 0 ms`、`CR-20261223-8CAF` 预检结论与第 2 轮「已签收定稿」签核栏）；修复后复验 `reviewer` 访问 `/dashboard` 与 `/reviews` 均 HTTP 200 零异常。
+
+
+## 2026-12-23 · 阶段 5a 补齐可选 A（质控讨论流）与 D（Word `.docx` 报告 + CSV 汇总导出）
+
+- **任务**：在进入 5b 生产容器化交付前，基于已落地的 `consultation_messages` 表与 `build_report_context` ViewModel（零新增数据库迁移、零改动 `0001`/`0002`/`0003` 与 `engine/medrecon_engine/`），补齐定位 A 精简版质控协同讨论流（A）以及 Word `.docx` 报告与 3D 量化对比 CSV 汇总导出（D）。
+- **提示词要点**：先补齐可选 A 与 D，再进入生产交付。
+- **产出**：
+  - **A（质控协同讨论流）**：新增 `backend/app/services/consultation_service.py` 与 `backend/app/api/v1/consultations.py`（`GET/POST /api/v1/consultations/messages`，仅 `scope_type: RECORD | PROJECT`，支持 `after_id` 增量拉取、强制项目白名单守卫、反明文 PHI 正则校验与 `CONSULT` 站内通知，不含全站私聊/群聊/`@提及`/2 分钟撤回/语音条）；前端新增 `frontend/src/features/consultation/ConsultationPanel.tsx`（3 s 轮询、切后台暂停、支持引用已存档截图）并挂载至 `ClinicalRecordDetailPage.tsx`。
+  - **D（Word `.docx` 报告 + 对比 CSV）**：安装并声明 `python-docx>=1.1`；在 `report_builder.py` 复用 `build_report_context` 新增 `generate_run_docx_report`（含防外泄页眉页脚、脱敏/几何/DAG/对比/质控预检/门禁二签核与 RAS 批注表、内嵌 PNG 截图与合规免责声明），扩展 `POST /api/v1/runs/{id}/report?format=html|docx`、`EXPORT_REPORT_DOCX` 审计及 `.docx` 响应头；在 `evaluation_service.py` 与 `api/v1/evaluations.py` 新增 `GET /api/v1/evaluations/export.csv`（UTF-8 BOM、项目白名单守卫与 `EXPORT_EVALUATIONS_CSV` 审计）；前端更新 `RunDetailPage.tsx`（新增「导出 Word 报告 (.docx)」按钮与 `REPORT_DOCX` 归档条目）与 `EvaluationsPage.tsx`（新增「导出 CSV 汇总」按钮）。
+  - **测试**：在 `backend/tests/test_phase5a_qc_batch_notify.py` 增补 `test_phase5a_opt_a_consultation_and_opt_d_docx_and_csv`，覆盖反 PHI 拦截、增量 `after_id`、私有项目 `403` 隔离、`.docx` 实解析（含签核结论、RAS 坐标、内嵌截图与 `EXPORT_REPORT_DOCX` 审计）及 UTF-8 BOM CSV 导出（含 Dice 指标与 `EXPORT_EVALUATIONS_CSV` 审计）。
+- **发现的问题**：无新增阻塞缺陷。
+- **修正**：无。
+- **测试证据**：
+  - 红线校验：`0001`、`0002`、`0003` 迁移与 `engine/medrecon_engine/` 零修改。
+  - `pytest engine/tests -v`：**27 passed**。
+  - `pytest backend/tests -v`：**37 passed**（全量回归 + 新增 A/D 集成测试全绿）。
+  - `frontend`：OpenAPI 类型同步至 `schema.d.ts`；`npm run typecheck && npm run build` 退出码 `0`（生成 `dist/assets/index-CB9tG5Fd.css`、`index-BqJIj6O2.js`）。
+  - 混合环境浏览器 E2E（`http://127.0.0.1:5173`，`reviewer`，`0` 控制台/WebGL/异常 4xx·5xx 错误）：
+    1. `CR-20261223-8CAF` 右侧「质控协同讨论流」`GET` 200、`POST` 201，消息即时显示并标注「王质控主任 · 质控审阅员」；
+    2. Run `0fecf4b1` 点击「导出 Word 报告 (.docx)」：`POST ?format=docx` 201、`GET /artifacts/91e8308c/file` 200（`40,394 B`），归档栏展示 `Word 质控报告 (91e8308c)`；
+    3. `/evaluations` 点击「导出 CSV 汇总」：`GET /evaluations/export.csv` 200（`text/csv; charset=utf-8`）。

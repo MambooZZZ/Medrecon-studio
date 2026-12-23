@@ -939,6 +939,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/consultations/messages": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Consultation Messages Endpoint */
+        get: operations["list_consultation_messages_endpoint_api_v1_consultations_messages_get"];
+        put?: never;
+        /** Create Consultation Message Endpoint */
+        post: operations["create_consultation_message_endpoint_api_v1_consultations_messages_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/evaluations": {
         parameters: {
             query?: never;
@@ -951,6 +969,23 @@ export interface paths {
         put?: never;
         /** Create Evaluation Endpoint */
         post: operations["create_evaluation_endpoint_api_v1_evaluations_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/evaluations/export.csv": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Export Evaluations Csv Endpoint */
+        get: operations["export_evaluations_csv_endpoint_api_v1_evaluations_export_csv_get"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -1647,6 +1682,73 @@ export interface components {
             } | null;
             /** Findings Markdown */
             findings_markdown?: string | null;
+        };
+        /** ConsultationMessageCreate */
+        ConsultationMessageCreate: {
+            /**
+             * Scope Type
+             * @enum {string}
+             */
+            scope_type: "RECORD" | "PROJECT";
+            /**
+             * Scope Id
+             * Format: uuid
+             */
+            scope_id: string;
+            /**
+             * Msg Type
+             * @default TEXT
+             * @enum {string}
+             */
+            msg_type: "TEXT" | "IMAGE" | "SNAPSHOT_REF";
+            /** Content */
+            content: string;
+            /** Attachment Artifact Id */
+            attachment_artifact_id?: string | null;
+        };
+        /** ConsultationMessageListRead */
+        ConsultationMessageListRead: {
+            /** Items */
+            items?: components["schemas"]["ConsultationMessageRead"][];
+            /** Total */
+            total: number;
+        };
+        /** ConsultationMessageRead */
+        ConsultationMessageRead: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Scope Type */
+            scope_type: string;
+            /**
+             * Scope Id
+             * Format: uuid
+             */
+            scope_id: string;
+            /**
+             * Sender Id
+             * Format: uuid
+             */
+            sender_id: string;
+            /** Sender Name */
+            sender_name?: string | null;
+            /** Sender Role */
+            sender_role?: string | null;
+            /** Msg Type */
+            msg_type: string;
+            /** Content */
+            content: string;
+            /** Attachment Artifact Id */
+            attachment_artifact_id?: string | null;
+            /** Attachment Caption */
+            attachment_caption?: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
         };
         /** DailyTrendPoint */
         DailyTrendPoint: {
@@ -5079,7 +5181,9 @@ export interface operations {
     };
     create_run_report_endpoint_api_v1_runs__run_id__report_post: {
         parameters: {
-            query?: never;
+            query?: {
+                format?: "html" | "docx";
+            };
             header?: never;
             path: {
                 run_id: string;
@@ -5462,6 +5566,73 @@ export interface operations {
             };
         };
     };
+    list_consultation_messages_endpoint_api_v1_consultations_messages_get: {
+        parameters: {
+            query: {
+                scope_type: "RECORD" | "PROJECT";
+                scope_id: string;
+                after_id?: string | null;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConsultationMessageListRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_consultation_message_endpoint_api_v1_consultations_messages_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConsultationMessageCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConsultationMessageRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     list_evaluations_endpoint_api_v1_evaluations_get: {
         parameters: {
             query?: {
@@ -5516,6 +5687,38 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["EvaluationRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    export_evaluations_csv_endpoint_api_v1_evaluations_export_csv_get: {
+        parameters: {
+            query?: {
+                project_id?: string | null;
+                volume_id?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
                 };
             };
             /** @description Validation Error */

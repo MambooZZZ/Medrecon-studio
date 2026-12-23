@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import { apiClient, extractErrorMessage } from "../api/client";
 import { canWriteRole, useAuth } from "../features/auth/AuthContext";
+import { ConsultationPanel } from "../features/consultation/ConsultationPanel";
 import { ReviewPanel } from "../features/review/ReviewPanel";
 import { NiiVueViewer } from "../features/viewer/NiiVueViewer";
 import { Badge } from "../components/ui/Badge";
@@ -638,6 +639,15 @@ export function ClinicalRecordDetailPage() {
               }}
             />
           )}
+
+          {/* Record-scoped QC Consultation Thread (3s polling) */}
+          <ConsultationPanel
+            scopeType="RECORD"
+            scopeId={record.id}
+            screenshotArtifacts={(record.primary_run_detail?.run_artifacts ?? []).filter(
+              (a) => a.artifact_type === "SCREENSHOT_PNG",
+            )}
+          />
         </div>
       </div>
     </div>

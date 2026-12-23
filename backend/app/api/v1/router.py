@@ -9,6 +9,7 @@ from app.api.v1 import (
     batches,
     clinical_categories,
     clinical_records,
+    consultations,
     dashboard,
     evaluations,
     health,
@@ -43,6 +44,7 @@ api_v1_router.include_router(templates.router)
 api_v1_router.include_router(runs.router)
 api_v1_router.include_router(batches.router)
 api_v1_router.include_router(reviews.router)
+api_v1_router.include_router(consultations.router)
 api_v1_router.include_router(evaluations.router)
 api_v1_router.include_router(recycle_bin.router)
 api_v1_router.include_router(settings.router)

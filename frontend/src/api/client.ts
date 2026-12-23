@@ -49,6 +49,8 @@ export type NotificationRead = components["schemas"]["NotificationRead"];
 export type RecycleBinItemRead = components["schemas"]["RecycleBinItemRead"];
 export type SystemSettingRead = components["schemas"]["SystemSettingRead"];
 export type OpsOverviewRead = components["schemas"]["OpsOverviewRead"];
+export type ConsultationMessageRead = components["schemas"]["ConsultationMessageRead"];
+export type ConsultationMessageListRead = components["schemas"]["ConsultationMessageListRead"];
 export type PaginatedResponse_RunRead_ = components["schemas"]["PaginatedResponse_RunRead_"];
 export type PaginatedResponse_TemplateRead_ = components["schemas"]["PaginatedResponse_TemplateRead_"];
 
@@ -124,6 +126,34 @@ export async function downloadArtifactFile(artifactId: string, suggestedName: st
   const anchor = document.createElement("a");
   anchor.href = url;
   anchor.download = suggestedName;
+  document.body.appendChild(anchor);
+  anchor.click();
+  anchor.remove();
+  window.setTimeout(() => {
+    URL.revokeObjectURL(url);
+  }, 1000);
+}
+
+export async function downloadEvaluationsCsv(opts?: {
+  projectId?: string;
+  volumeId?: string;
+}): Promise<void> {
+  const token = getAccessToken();
+  const qs = new URLSearchParams();
+  if (opts?.projectId) qs.set("project_id", opts.projectId);
+  if (opts?.volumeId) qs.set("volume_id", opts.volumeId);
+  const queryStr = qs.toString() ? `?${qs.toString()}` : "";
+  const resp = await fetch(`/api/v1/evaluations/export.csv${queryStr}`, {
+    headers: token ? { Authorization: `Bearer ${token}` } : {},
+  });
+  if (!resp.ok) {
+    throw new Error(await parseUploadError(resp, "导出对比 CSV 失败"));
+  }
+  const blob = await resp.blob();
+  const url = URL.createObjectURL(blob);
+  const anchor = document.createElement("a");
+  anchor.href = url;
+  anchor.download = "medrecon_evaluations.csv";
   document.body.appendChild(anchor);
   anchor.click();
   anchor.remove();

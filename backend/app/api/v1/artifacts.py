@@ -149,6 +149,8 @@ def download_artifact_file(
         media_type = "application/json"
     elif path.name.endswith(".html"):
         media_type = "text/html; charset=utf-8"
+    elif path.name.endswith(".docx"):
+        media_type = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
     elif path.name.endswith(".zip"):
         media_type = "application/zip"
     elif path.name.endswith(".png"):

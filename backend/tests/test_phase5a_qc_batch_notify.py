@@ -755,3 +755,218 @@ def test_tc_b09_transfer_dynamic_sla_ops_notifications_and_security(
         ).status_code
         == 200
     )
+
+
+# ── Phase 5a Optional A & D: Consultation Messages, Word .docx Report & CSV Export ──
+
+
+def test_phase5a_opt_a_consultation_and_opt_d_docx_and_csv(
+    client: TestClient,
+    db_session: Session,
+    test_storage: LocalVolumeStorage,
+    test_engine,
+) -> None:
+    import base64
+    import io
+    from docx import Document
+
+    from app.workers.tasks_eval import execute_evaluation_comparison
+
+    admin_h, _ = _create_user_and_headers(client, db_session, "ad_admin", "ADMIN")
+    res_h, res_u = _create_user_and_headers(client, db_session, "ad_res", "RESEARCHER")
+    rev_h, rev_u = _create_user_and_headers(client, db_session, "ad_rev", "REVIEWER")
+    clin_h, _ = _create_user_and_headers(client, db_session, "ad_clin", "CLINICIAN")
+    sf = sessionmaker(bind=test_engine, autoflush=False, autocommit=False, expire_on_commit=False)
+
+    # Create a PRIVATE project with only admin + researcher (reviewer NOT a member)
+    priv_proj = client.post(
+        "/api/v1/projects",
+        headers=admin_h,
+        json={"code": "ad_priv", "name": "私有讨论课题", "visibility": "PRIVATE"},
+    ).json()
+    priv_pid = uuid.UUID(priv_proj["id"])
+    client.post(
+        f"/api/v1/projects/{priv_pid}/members",
+        headers=admin_h,
+        json={"user_ids": [str(res_u.id)]},
+    )
+
+    # 1) Item A: RECORD consultation messages + incremental after_id + anti-PHI + private isolation
+    vol, _ = _seed_ready_volume(db_session, test_storage, res_u)
+    rec = client.post(
+        "/api/v1/clinical-records",
+        headers=clin_h,
+        json={
+            "anatomy_region": "胸部骨骼",
+            "clinical_purpose": "讨论与双报告验收",
+            "volume_id": str(vol.id),
+        },
+    ).json()
+    rec_id = rec["id"]
+
+    # Anti-PHI blocks phone number in consultation message
+    phi_msg = client.post(
+        "/api/v1/consultations/messages",
+        headers=res_h,
+        json={
+            "scope_type": "RECORD",
+            "scope_id": rec_id,
+            "content": "请联系患者手机 13800138000",
+        },
+    )
+    assert phi_msg.status_code == 400
+    assert phi_msg.json()["code"] == "PHI_INPUT_REJECTED"
+
+    # Valid message 1 from researcher -> notifies clinician requester
+    m1 = client.post(
+        "/api/v1/consultations/messages",
+        headers=res_h,
+        json={
+            "scope_type": "RECORD",
+            "scope_id": rec_id,
+            "msg_type": "TEXT",
+            "content": "已完成初版骨骼阈值清理，请审阅核查肋弓边缘。",
+        },
+    )
+    assert m1.status_code == 201, m1.text
+    m1_id = m1.json()["id"]
+
+    clin_notifs = client.get("/api/v1/notifications?unread_only=true", headers=clin_h).json()["items"]
+    assert any(n["type"] == "CONSULT" and rec["record_no"] in n["title"] for n in clin_notifs)
+
+    # Valid message 2 from reviewer + incremental polling with after_id=m1_id
+    m2 = client.post(
+        "/api/v1/consultations/messages",
+        headers=rev_h,
+        json={
+            "scope_type": "RECORD",
+            "scope_id": rec_id,
+            "msg_type": "TEXT",
+            "content": "收到，我将在阅片器核对 3D 水密性。",
+        },
+    )
+    assert m2.status_code == 201
+    inc = client.get(
+        f"/api/v1/consultations/messages?scope_type=RECORD&scope_id={rec_id}&after_id={m1_id}",
+        headers=res_h,
+    ).json()
+    assert inc["total"] == 2
+    assert len(inc["items"]) == 1
+    assert inc["items"][0]["id"] == m2.json()["id"]
+
+    # Private PROJECT consultation isolation: reviewer (non-member) -> 403 PROJECT_ACCESS_DENIED
+    priv_denied = client.get(
+        f"/api/v1/consultations/messages?scope_type=PROJECT&scope_id={priv_pid}",
+        headers=rev_h,
+    )
+    assert priv_denied.status_code == 403
+    assert priv_denied.json()["code"] == "PROJECT_ACCESS_DENIED"
+
+    # 2) Item D: Run reconstruction, upload screenshot, bind precheck + Gate 2 approval, generate .docx report
+    with patch("app.workers.tasks_orchestrate.advance_run.apply_async"):
+        r1 = client.post(
+            "/api/v1/runs",
+            headers=res_h,
+            json={"volume_id": str(vol.id), "dag_definition": get_preset_dag("ct_bone_recon")},
+        ).json()
+    r1_id = uuid.UUID(r1["id"])
+    _drive_run_sync(r1_id, sf, test_storage)
+
+    # Upload a tiny valid PNG screenshot
+    tiny_png = base64.b64decode(
+        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="
+    )
+    shot = client.post(
+        f"/api/v1/runs/{r1_id}/screenshots",
+        headers=res_h,
+        files={"file": ("shot.png", tiny_png, "image/png")},
+        data={"caption": "Word报告内嵌截图", "view_mode": "3D"},
+    )
+    assert shot.status_code == 201
+
+    client.patch(
+        f"/api/v1/clinical-records/{rec_id}",
+        headers=res_h,
+        json={"primary_run_id": str(r1_id)},
+    )
+    client.post(
+        f"/api/v1/clinical-records/{rec_id}/generate-plan",
+        headers=res_h,
+        json={"scale_type": "recon_qc_precheck", "clinical_assessment": {"reconstruction_goal": "TEACHING"}},
+    )
+    rv = client.post(
+        "/api/v1/reviews",
+        headers=res_h,
+        json={"run_id": str(r1_id), "assignee_id": str(rev_u.id), "record_id": rec_id},
+    ).json()
+    client.post(
+        f"/api/v1/reviews/{rv['id']}/comments",
+        headers=rev_h,
+        json={
+            "defect_type": "OTHER",
+            "severity": "MINOR",
+            "ras_coords": [5.5, -12.25, 33.0],
+            "content": "Word报告签核批注核验",
+        },
+    )
+    client.post(
+        f"/api/v1/reviews/{rv['id']}/decide",
+        headers=rev_h,
+        json={"decision": "APPROVED", "decision_note": "Word报告定稿签收通过"},
+    )
+
+    docx_rep = client.post(f"/api/v1/runs/{r1_id}/report?format=docx", headers=rev_h)
+    assert docx_rep.status_code == 201, docx_rep.text
+    assert docx_rep.json()["artifact_type"] == "REPORT_DOCX"
+
+    dl_docx = client.get(f"/api/v1/artifacts/{docx_rep.json()['id']}/file", headers=rev_h)
+    assert dl_docx.status_code == 200
+    assert "wordprocessingml.document" in dl_docx.headers["content-type"]
+
+    parsed_doc = Document(io.BytesIO(dl_docx.content))
+    full_text = "\n".join(
+        [p.text for p in parsed_doc.paragraphs]
+        + [cell.text for t in parsed_doc.tables for row in t.rows for cell in row.cells]
+    )
+    assert "门禁二质控审阅签核结论" in full_text
+    assert "Word报告定稿签收通过" in full_text
+    assert "(5.50, -12.25, 33.00) mm" in full_text
+    assert rec["record_no"] in full_text
+    assert len(parsed_doc.inline_shapes) >= 1  # Embedded PNG screenshot
+
+    audits = client.get("/api/v1/audit-logs?action_prefix=EXPORT_", headers=admin_h).json()["items"]
+    assert any(a["action"] == "EXPORT_REPORT_DOCX" for a in audits)
+
+    # 3) Item D: Evaluation comparison + UTF-8 BOM CSV export + audit + private isolation
+    d1 = client.get(f"/api/v1/runs/{r1_id}", headers=res_h).json()
+    by_id = {n["node_id"]: n for n in d1["nodes"]}
+    mask_art_id = by_id["bone_clean"]["artifacts"][0]["id"]
+    with patch("app.workers.tasks_eval.run_evaluation_comparison.apply_async"):
+        ev = client.post(
+            "/api/v1/evaluations",
+            headers=res_h,
+            json={
+                "volume_id": str(vol.id),
+                "name": "自比对CSV导出校验",
+                "baseline_artifact_id": mask_art_id,
+                "candidate_artifact_id": mask_art_id,
+            },
+        ).json()
+    assert execute_evaluation_comparison(ev["id"], session_factory=sf, storage=test_storage) == "SUCCEEDED"
+
+    csv_resp = client.get(f"/api/v1/evaluations/export.csv?volume_id={vol.id}", headers=rev_h)
+    assert csv_resp.status_code == 200, csv_resp.text
+    assert csv_resp.content.startswith(b"\xef\xbb\xbf")  # UTF-8 BOM
+    csv_text = csv_resp.content.decode("utf-8-sig")
+    assert "对比名称" in csv_text
+    assert "自比对CSV导出校验" in csv_text
+    assert "1.0" in csv_text  # Dice=1.0 self comparison
+
+    # Private project CSV export blocked for non-member
+    assert (
+        client.get(f"/api/v1/evaluations/export.csv?project_id={priv_pid}", headers=rev_h).status_code
+        == 403
+    )
+
+    audits2 = client.get("/api/v1/audit-logs?action_prefix=EXPORT_", headers=admin_h).json()["items"]
+    assert any(a["action"] == "EXPORT_EVALUATIONS_CSV" for a in audits2)

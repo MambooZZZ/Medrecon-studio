@@ -150,21 +150,23 @@ export function RunDetailPage() {
   });
 
   const reportMutation = useMutation({
-    mutationFn: async () => {
+    mutationFn: async (fmt: "html" | "docx") => {
       const { data, error } = await apiClient.POST("/api/v1/runs/{run_id}/report", {
-        params: { path: { run_id: runId } },
+        params: { path: { run_id: runId }, query: { format: fmt } },
       });
       if (error || !data) throw new Error(extractErrorMessage(error, "生成离线报告失败"));
-      return data;
+      return { art: data, fmt };
     },
-    onSuccess: async (reportArt) => {
-      setActionMsg({ kind: "ok", text: "自包含离线 HTML 报告已生成，正在触发下载..." });
+    onSuccess: async ({ art: reportArt, fmt }) => {
+      const ext = fmt === "docx" ? "docx" : "html";
+      const label = fmt === "docx" ? "Word (.docx) 质控报告" : "自包含离线 HTML 报告";
+      setActionMsg({ kind: "ok", text: `${label}已生成，正在触发下载...` });
       void queryClient.invalidateQueries({ queryKey: ["run", runId] });
       void queryClient.invalidateQueries({ queryKey: ["run-lineage", runId] });
       try {
         await downloadArtifactFile(
           reportArt.id,
-          `medrecon_report_${runId.slice(0, 8)}_${reportArt.id.slice(0, 8)}.html`,
+          `medrecon_report_${runId.slice(0, 8)}_${reportArt.id.slice(0, 8)}.${ext}`,
         );
       } catch (err) {
         setActionMsg({ kind: "err", text: err instanceof Error ? err.message : "报告下载失败" });
@@ -393,7 +395,9 @@ export function RunDetailPage() {
   const selectedNodeSpec = selectedNodeExec ? operatorMap.get(selectedNodeExec.operator_id) : undefined;
   const runArtifacts = run.run_artifacts ?? [];
   const screenshotArts = runArtifacts.filter((a) => a.artifact_type === "SCREENSHOT_PNG");
-  const reportArts = runArtifacts.filter((a) => a.artifact_type === "REPORT_HTML");
+  const reportArts = runArtifacts.filter(
+    (a) => a.artifact_type === "REPORT_HTML" || a.artifact_type === "REPORT_DOCX",
+  );
 
   return (
     <div className="mx-auto max-w-[1520px] space-y-4 px-5 py-4 pb-8">
@@ -479,11 +483,21 @@ export function RunDetailPage() {
             <Button
               variant="secondary"
               size="sm"
-              loading={reportMutation.isPending}
-              onClick={() => reportMutation.mutate()}
+              loading={reportMutation.isPending && reportMutation.variables === "html"}
+              onClick={() => reportMutation.mutate("html")}
             >
               <FileText className="h-3.5 w-3.5" />
-              生成并下载离线报告
+              导出 HTML 报告
+            </Button>
+
+            <Button
+              variant="secondary"
+              size="sm"
+              loading={reportMutation.isPending && reportMutation.variables === "docx"}
+              onClick={() => reportMutation.mutate("docx")}
+            >
+              <FileText className="h-3.5 w-3.5 text-sky-600" />
+              导出 Word 报告 (.docx)
             </Button>
 
             {canWrite && (run.status === "QUEUED" || run.status === "RUNNING") && (
@@ -820,19 +834,26 @@ export function RunDetailPage() {
                 </p>
               ) : (
                 runArtifacts.map((art) => {
-                  const isReport = art.artifact_type === "REPORT_HTML";
+                  const isHtmlReport = art.artifact_type === "REPORT_HTML";
+                  const isDocxReport = art.artifact_type === "REPORT_DOCX";
                   const meta = (art.artifact_metadata ?? {}) as { caption?: string };
+                  const title = isHtmlReport
+                    ? `离线 HTML 报告 (${art.id.slice(0, 8)})`
+                    : isDocxReport
+                    ? `Word 质控报告 (${art.id.slice(0, 8)})`
+                    : meta.caption || `阅片截图 (${art.id.slice(0, 8)})`;
+                  const filename = isHtmlReport
+                    ? `report_${art.id.slice(0, 8)}.html`
+                    : isDocxReport
+                    ? `report_${art.id.slice(0, 8)}.docx`
+                    : `shot_${art.id.slice(0, 8)}.png`;
                   return (
                     <div
                       key={art.id}
                       className="flex items-center justify-between gap-2 rounded-lg border border-slate-200 bg-slate-50/70 px-3 py-2"
                     >
                       <div className="min-w-0">
-                        <div className="truncate font-semibold text-slate-800">
-                          {isReport
-                            ? `离线 HTML 报告 (${art.id.slice(0, 8)})`
-                            : meta.caption || `阅片截图 (${art.id.slice(0, 8)})`}
-                        </div>
+                        <div className="truncate font-semibold text-slate-800">{title}</div>
                         <div className="mono text-[10px] text-slate-400">
                           {art.artifact_type} · {(art.size_bytes / 1024).toFixed(1)} KB
                         </div>
@@ -840,12 +861,7 @@ export function RunDetailPage() {
                       <Button
                         variant="secondary"
                         size="xs"
-                        onClick={() =>
-                          void downloadArtifactFile(
-                            art.id,
-                            isReport ? `report_${art.id.slice(0, 8)}.html` : `shot_${art.id.slice(0, 8)}.png`,
-                          )
-                        }
+                        onClick={() => void downloadArtifactFile(art.id, filename)}
                       >
                         <Download className="h-3 w-3" />
                         下载

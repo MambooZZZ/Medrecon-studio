@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import csv
+import io
 import uuid
 
 from fastapi import status
@@ -244,6 +246,91 @@ def list_evaluations(
         .all()
     )
     return _enrich_evaluations(db, rows), total
+
+
+def export_evaluations_csv(
+    db: Session,
+    *,
+    current_user: User,
+    project_id: uuid.UUID | None = None,
+    volume_id: uuid.UUID | None = None,
+    ip_address: str | None = None,
+) -> tuple[bytes, int]:
+    """Export accessible quantitative evaluation records as UTF-8 BOM CSV with export audit."""
+    items, _ = list_evaluations(
+        db,
+        volume_id=volume_id,
+        project_id=project_id,
+        current_user=current_user,
+        page=1,
+        size=1000,
+        ip_address=ip_address,
+    )
+    vol_ids = {item.volume_id for item in items}
+    vol_map = (
+        dict(db.execute(select(Volume.id, Volume.code).where(Volume.id.in_(vol_ids))).all())
+        if vol_ids
+        else {}
+    )
+
+    buf = io.StringIO()
+    writer = csv.writer(buf)
+    writer.writerow(
+        [
+            "对比ID",
+            "对比名称",
+            "病例编号",
+            "对比类型",
+            "状态",
+            "基线产物",
+            "候选产物",
+            "3D Dice",
+            "3D IoU",
+            "基线体积(cm3)",
+            "候选体积(cm3)",
+            "体积差(cm3)",
+            "表面积差(cm2)",
+            "面数差",
+            "创建时间",
+        ]
+    )
+    for item in items:
+        m = item.metrics or {}
+        writer.writerow(
+            [
+                str(item.id),
+                item.name,
+                vol_map.get(item.volume_id, str(item.volume_id)[:8]),
+                m.get("comparison_type") or (item.baseline_artifact.artifact_type if item.baseline_artifact else ""),
+                item.status,
+                item.baseline_artifact.label if item.baseline_artifact else str(item.baseline_artifact_id)[:8],
+                item.candidate_artifact.label if item.candidate_artifact else str(item.candidate_artifact_id)[:8],
+                m.get("dice", ""),
+                m.get("iou", ""),
+                m.get("baseline_volume_cm3", ""),
+                m.get("candidate_volume_cm3", ""),
+                m.get("volume_diff_cm3", ""),
+                m.get("surface_area_diff_cm2", ""),
+                m.get("face_count_diff", ""),
+                item.created_at.isoformat(),
+            ]
+        )
+
+    record_audit_log(
+        db,
+        action="EXPORT_EVALUATIONS_CSV",
+        resource_type="evaluation",
+        user_id=current_user.id,
+        resource_id=str(volume_id or project_id or "all"),
+        detail={
+            "row_count": len(items),
+            "project_id": str(project_id) if project_id else None,
+            "volume_id": str(volume_id) if volume_id else None,
+        },
+        ip_address=ip_address,
+    )
+    db.commit()
+    return ("\ufeff" + buf.getvalue()).encode("utf-8"), len(items)
 
 
 def get_evaluation_detail(

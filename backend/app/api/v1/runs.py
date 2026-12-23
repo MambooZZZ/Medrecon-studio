@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import uuid
+from typing import Literal
 
 from fastapi import APIRouter, Depends, File, Form, Query, Request, Response, UploadFile, status
 from sqlalchemy.orm import Session
@@ -18,7 +19,7 @@ from app.schemas.common import PaginatedResponse
 from app.schemas.pipeline import RunCreate, RunDetailRead, RunLineageRead, RunRead
 from app.schemas.volume import ArtifactRead
 from app.services.project_service import ensure_project_access
-from app.services.report_builder import generate_run_html_report
+from app.services.report_builder import generate_run_docx_report, generate_run_html_report
 from app.services.run_service import (
     cancel_run,
     create_run,
@@ -173,12 +174,21 @@ async def upload_run_screenshot_endpoint(
 def create_run_report_endpoint(
     run_id: uuid.UUID,
     request: Request,
+    report_format: Literal["html", "docx"] = Query(default="html", alias="format"),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
     storage: StorageBackend = Depends(get_storage),
 ) -> ArtifactRead:
     ip = request.client.host if request.client else None
     _ensure_run_project_access(db, run_id, current_user, ip_address=ip)
+    if report_format == "docx":
+        return generate_run_docx_report(
+            db,
+            storage,
+            run_id=run_id,
+            current_user=current_user,
+            ip_address=ip,
+        )
     return generate_run_html_report(
         db,
         storage,
