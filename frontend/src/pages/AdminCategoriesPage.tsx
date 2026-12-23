@@ -114,9 +114,9 @@ export function AdminCategoriesPage() {
     <div className="mx-auto max-w-[1380px] space-y-5 px-6 py-6">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h1 className="m-0 text-xl font-bold tracking-tight text-slate-900">临床分类字典</h1>
+          <h1 className="m-0 text-xl font-bold tracking-tight text-slate-900">部位与重建分类字典</h1>
           <p className="mt-1 text-sm text-slate-500">
-            维护部位与病种分类字典（停用分类不在新建下拉展示，历史记录不受影响）
+            维护解剖部位与重建任务分类字典（停用分类不在新建下拉展示，历史记录不受影响）
           </p>
         </div>
         <Button variant="primary" size="md" onClick={openCreate}>
@@ -240,7 +240,7 @@ export function AdminCategoriesPage() {
                 value={code}
                 disabled={Boolean(editing)}
                 onChange={(e) => setCode(e.target.value)}
-                placeholder="如 pelvis_trauma"
+                placeholder="如 pelvis_bone"
                 className="mono w-full rounded-lg border border-slate-200 px-3 py-2 text-sm disabled:bg-slate-50 focus:border-sky-500 focus:outline-none"
               />
             </label>
@@ -260,7 +260,7 @@ export function AdminCategoriesPage() {
               <input
                 value={name}
                 onChange={(e) => setName(e.target.value)}
-                placeholder="如 骨盆创伤"
+                placeholder="如 骨盆骨骼"
                 className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-sky-500 focus:outline-none"
               />
             </label>

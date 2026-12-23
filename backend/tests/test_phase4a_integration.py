@@ -467,7 +467,7 @@ def test_tc_c05_screenshot_and_offline_html_report(
     html_text = dl.content.decode("utf-8")
     assert "data:image/png;base64," in html_text
     assert "骨骼三维前视图" in html_text
-    assert "不构成医疗器械诊断或最终治疗决策" in html_text
+    assert "不构成医疗器械诊断或临床治疗决策" in html_text
     assert "http://" not in html_text and "https://" not in html_text
 
     audits = client.get("/api/v1/audit-logs?action_prefix=EXPORT_", headers=admin_headers).json()

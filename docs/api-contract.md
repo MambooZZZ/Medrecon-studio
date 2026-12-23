@@ -1,4 +1,4 @@
-# MedRecon Studio — 接口契约与外部 AI 插件集成规范（v3.0）
+# MedRecon Studio — 接口契约与外部插件扩展规范（v3.2 · 定位 A 收束版）
 
 > 本文档定义 `MedRecon Studio` v3.0 的全业务域 REST API 契约、权限与白名单校验规则、统一错误码字典、轮询策略及外部 AI 适配接口规范。具体字段级 Schema 以 FastAPI 自动生成的 `/openapi.json` 为唯一事实源（前端通过 `npm run gen:api` 自动同步至 `frontend/src/api/schema.d.ts`，禁止手写重复类型）。
 
@@ -34,17 +34,17 @@
 
 状态标记：`✅ 已实现`（Week 1–3）、`🔜 W4a`（Core 收尾）、`🧩 W4b–5a`（成熟医院平台大改）。
 
-### 2.1 认证、个人中心与用户管理
+### 2.1 认证、账户安全与用户管理
 | 方法与路径 | 状态 | 允许角色 | 说明 |
 | :--- | :---: | :--- | :--- |
 | `POST /auth/login` | ✅ | 公开 | 用户名密码登录，返回 JWT + `UserOut`（W4b 补 5 分钟 5 次失败限流 `429`） |
 | `GET /auth/me` | ✅ | 全员 | 获取当前用户信息与角色 |
-| `PATCH /auth/me` | 🧩 | 全员 | 更新昵称、科室、头像（`avatar_storage_key`） |
-| `POST /auth/change-password` | 🧩 | 全员 | 校验旧密码后自主改密 |
+| `PATCH /auth/me` | v2.0 延后 | 全员 | 原规划昵称/科室/头像编辑，已随精简去掉独立个人中心 |
+| `POST /auth/change-password` | 🧩 | 全员 | 校验旧密码后自主改密（Argon2id + 刷新 `token_valid_after` 使历史会话失效） |
 | `POST /auth/logout-all` | 🧩 | 全员 | 更新本人 `token_valid_after`，即时注销全部已签发会话 |
 | `GET /users` | 🔜 | `ADMIN` | 分页与按用户名/角色/状态检索用户 |
 | `POST /users` | 🔜 | `ADMIN` | 新建用户（支持 4 角色：`ADMIN/RESEARCHER/REVIEWER/CLINICIAN`） |
-| `POST /users/import-csv` | 🧩 | `ADMIN` | 上传 CSV 批量创建科室账号，逐行校验并返回成功/失败清单 |
+| `POST /users/import-csv` | v2.0 延后 | `ADMIN` | 原规划 CSV 批量导入，已随定位 A 收束移至 v2.0 可选 |
 | `PATCH /users/{id}` | 🔜 | `ADMIN` | 修改角色、启停账号（即时生效）、修改资料 |
 | `POST /users/{id}/reset-password` | 🧩 | `ADMIN` | 管理员重置用户密码并记审计 |
 | `POST /users/{id}/force-logout` | 🧩 | `ADMIN` | 管理员强制踢出异常账号（刷新 `token_valid_after`） |
@@ -72,8 +72,8 @@
 ### 2.4 脱敏患者、临床分类字典与临床申请/病历
 | 方法与路径 | 状态 | 允许角色 | 说明 |
 | :--- | :---: | :--- | :--- |
-| `GET /patients` | 🧩 | 全员 | 按 `project_id`、`care_status`、关键词分页检索脱敏患者 |
-| `POST /patients` | 🧩 | 全员 | 创建脱敏患者档案（拒绝明显手机号/身份证格式输入） |
+| `GET /patients` | ✅（Phase A） | 全员 | 按 `project_id`、`care_status`（展示：处理中/已完成/已归档，兼容 `DISCHARGED` 枚举）、关键词分页检索脱敏受试者 |
+| `POST /patients` | ✅（Phase A） | 全员 | 创建脱敏受试者档案（正则拦截常见 15/18 位身份证号与 11 位手机号格式；姓名/住址须人工遵守脱敏规范） |
 | `GET/PATCH/DELETE /patients/{id}` | 🧩 | 全员读；`ADMIN`/创建人写删 | 详情（含关联病例与临床记录）、编辑、软删除 |
 | `GET /clinical-categories` | 🧩 | 全员 | 查询临床分类字典（默认仅 `is_active=true`，支持 `include_inactive`） |
 | `POST/PATCH /clinical-categories` | 🧩 | `ADMIN` | 维护部位/病种分类字典与排序/启停 |
@@ -81,7 +81,7 @@
 | `POST /clinical-records` | 🧩 | 全员 | 发起临床重建申请单（默认状态 `REQUESTED`，绑定 `volume_id` 时同步更新状态） |
 | `GET /clinical-records/{id}` | 🧩 | 全员 | 临床记录聚合详情（关联患者、影像、主 Run、评估表单、规则建议、最新审阅与讨论计数） |
 | `PATCH /clinical-records/{id}` | 🧩 | `ADMIN/RESEARCHER/REVIEWER/CLINICIAN` | 更新临床评估 `clinical_assessment`、`findings_markdown`、绑定 `volume_id`/`primary_run_id` |
-| `POST /clinical-records/{id}/generate-plan` | 🧩 | `ADMIN/RESEARCHER/REVIEWER/CLINICIAN` | 触发**双通道智能诊疗建议**（请求体 `channel: "rule" \| "llm" \| "both"`）：右栏内置规则引擎即时生成 `rule_plan`，左栏可选调用 OpenAI 兼容 LLM API 生成 `llm_plan`（未配 Key 或超时优雅降级），结果一并持久化至 `reference_plan` |
+| `POST /clinical-records/{id}/generate-plan` | ✅（Phase A 重构） | `ADMIN/RESEARCHER/REVIEWER/CLINICIAN` | 执行**离线确定性重建质控预检**（`scale_type: "recon_qc_precheck" \| "benchmark_protocol"`），基于真实 `spatial_meta`、`deid_report`、`node_executions.metrics` 与 `EvaluationComparison` 计数返回 `PASS/WARN/BLOCK` 或 `READY/PARTIAL/INCOMPLETE` 并持久化至 `reference_plan`（历史 `trauma_triage` 记录自动规范至 `recon_qc_precheck`；不再启用外部 LLM 诊疗方案） |
 
 ### 2.5 病例影像、GT 与门禁一（脱敏复核放行）
 | 方法与路径 | 状态 | 允许角色 | 说明 |
@@ -131,13 +131,10 @@
 | `POST /reviews/{id}/comments` | 🧩 | `ADMIN/REVIEWER` | 添加结构化缺陷批注（`defect_type`、`severity`、`ras_coords`、`content`、可选截图） |
 | `POST /reviews/{id}/decide` | 🧩 | `ADMIN/REVIEWER` | 提交审阅决定：`APPROVED`（签收定稿，**强制校验 SoD：`current_user.id != run.triggered_by`**，除非 `ADMIN`）或 `REWORK_REQUIRED`（打回返工，必填 `decision_note`） |
 | `POST /reviews/{id}/transfer` | 🧩 | `ADMIN` / 原指派 `REVIEWER` | 将待审阅单转派/移交给另一位启用中的 `REVIEWER` 并推送站内通知 |
-| `GET /consultations/contacts` | 🧩 | 全员 | 获取院内在线聊天通讯录（可发起 1v1 私聊的启用账号列表 + 所属科室/角色 + 各会话未读计数） |
-| `GET /consultations/conversations` | 🧩 | 全员 | 返回当前用户可见会话列表（院内会诊群、1v1 私聊、有权限的项目/病例讨论及最近消息摘要） |
-| `GET /consultations/messages` | 🧩 | 全员 | 按 `scope_type`（`GROUP/DIRECT/RECORD/PROJECT`）、`scope_id`/`target_user_id`、`after_id` 增量拉取消息（3 s 轮询；`DIRECT` 校验仅为收发双方） |
-| `POST /consultations/messages` | 🧩 | 全员 | 发送文本（自动解析 `@username` 写站内通知）、引用快照或粘贴/上传图片附件（强校验项目白名单与 `DIRECT` 对象有效性） |
-| `POST /consultations/messages/{id}/recall` | 🧩 | 消息发送者 | **2 分钟内撤回误发消息**（置 `recalled_at` 保留审计痕迹；超时返 `409 RECALL_WINDOW_EXPIRED`） |
-| `POST /consultations/mark-read` | 🧩 | 全员 | 标记指定群聊/私聊会话消息已读 |
-| `GET /volumes/{id}/share-link` & `GET /runs/{id}/share-link` | 🧩 | 全员（守项目白名单） | 返回受鉴权保护的内网直达 URL（前端据此渲染二维码，扫码仍需登录与权限核验） |
+| `GET /consultations/messages` | 🧩（Phase B 精简版） | 全员 | 按 `scope_type`（`RECORD/PROJECT`）、`scope_id`、`after_id` 增量拉取病例/项目质控讨论消息（3 s 轮询；强校验项目白名单） |
+| `POST /consultations/messages` | 🧩（Phase B 精简版） | 全员 | 发送病例/项目质控讨论文本、引用快照或截图附件（强校验项目白名单） |
+
+> 注：原规划中的 `/consultations/contacts`、`/consultations/conversations`（群聊/1v1 私聊通讯录）、`/consultations/messages/{id}/recall`（2 分钟撤回）、`/consultations/mark-read` 及二维码 `/share-link` 已随 **定位 A 收束**移至 v2.0 可选扩展，不再纳入本期接口范围。
 
 ### 2.9 回收站、审计台账、系统配置与运维监控
 | 方法与路径 | 状态 | 允许角色 | 说明 |
@@ -150,7 +147,8 @@
 | `GET /ops/overview` | 🧩 | `ADMIN` | 运维看板数据：组件健康、Redis `LLEN q_default / q_compute` 队列深度、近 24h 失败任务清单、存储目录已用空间及**最近一次数据库/存储备份时间与状态** |
 | `POST /ops/backup-record` | 🧩 | `ADMIN`（或备份脚本密钥） | 登记最近一次备份执行结果与时间（存入 `system_settings["last_backup_status"]`） |
 
-### 2.10 个人中心增强与 Phase C 成熟平台扩展端点
+### 2.10 v2.0 可选扩展端点（已移出本期主线，暂不实施）
+> 以下端点原属 Phase C 医院门户扩展规划（个人偏好/收藏/登录记录、三维模型资产库、AI 模型插件卡、`pgvector` RAG 知识库、科室公告栏、专科急诊评估量表库），随 2026-12-23 **定位 A 收束**移出本期范围，仅保留接口语义参考。
 | 方法与路径 | 状态 | 允许角色 | 说明 |
 | :--- | :---: | :--- | :--- |
 | `GET/PATCH /auth/me/preferences` | 🧩 | 全员 | 读写本人阅片偏好（默认窗宽窗位、掩码配色、通知开关） |

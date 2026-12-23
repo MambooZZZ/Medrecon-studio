@@ -1263,7 +1263,7 @@ export interface components {
              */
             channel: "rule" | "llm" | "both";
             /** Scale Type */
-            scale_type?: ("thoracic_bone_preop" | "trauma_triage") | null;
+            scale_type?: ("recon_qc_precheck" | "benchmark_protocol") | null;
             /** Clinical Assessment */
             clinical_assessment?: {
                 [key: string]: unknown;

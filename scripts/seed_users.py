@@ -35,8 +35,8 @@ def seed_users() -> int:
             os.environ.get("SEED_CLINICIAN_USERNAME", "clinician"),
             os.environ.get("SEED_CLINICIAN_PASSWORD", "Clinician123!"),
             "CLINICIAN",
-            "张临床医师",
-            "胸外科",
+            "张委托成员",
+            "胸外医工课题组",
         ),
     ]
 

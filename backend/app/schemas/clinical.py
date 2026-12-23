@@ -13,7 +13,7 @@ from app.schemas.volume import VolumeDetailRead, VolumeRead
 
 ProjectVisibility = Literal["SHARED", "PRIVATE"]
 PatientGender = Literal["M", "F", "U"]
-PatientCareStatus = Literal["ACTIVE", "COMPLETED", "DISCHARGED"]
+PatientCareStatus = Literal["ACTIVE", "COMPLETED", "DISCHARGED"]  # 展示语义：处理中 | 已完成 | 已归档（兼容历史枚举）
 RecordPriority = Literal["NORMAL", "URGENT"]
 RecordStatus = Literal[
     "REQUESTED",
@@ -24,7 +24,7 @@ RecordStatus = Literal[
     "DELIVERED",
     "CLOSED",
 ]
-ScaleType = Literal["thoracic_bone_preop", "trauma_triage"]
+ScaleType = Literal["recon_qc_precheck", "benchmark_protocol"]
 
 
 # ---------------------------------------------------------------------------

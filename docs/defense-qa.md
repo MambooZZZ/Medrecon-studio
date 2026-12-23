@@ -1,56 +1,65 @@
-# MedRecon Studio — 答辩高频追问预案与 5 分钟演示剧本
+# MedRecon Studio — 答辩高频追问预案与 5 分钟演示剧本（定位 A 收束版）
 
 ---
 
-## 一、答辩高频追问预案（精选 10 题）
+## 一、答辩高频追问预案（精选 11 题）
 
-### 1. 你的项目和“给医学算法套个网页壳”有什么本质区别？
-**答**：我们围绕医院真实临床场景构建了**“临床申请 → 入库质检与脱敏放行（门禁一）→ SOP 标准化三维重建与缓存复现 → 质控医师双屏核验与批注返工（门禁二）→ 定稿交付与合规治理”**完整闭环。除 `medrecon-engine` 算子内核外，平台还包含 4 角色层级 RBAC 与制审分离（SoD）、默认共享/按需私有的科室项目白名单、脱敏患者与临床分类字典、结构化评估与规则参考建议持久化、病例图文协同会诊、ECharts 临床统计看板、HTML/Word 双格式签核报告、回收站及队列运维看板。**按截至阶段 4b 的非生成应用源码行数统计**（剔除自动生成的 `frontend/src/api/schema.d.ts`）：`engine/medrecon_engine` 为 `2,478` 行（`11.9%`），`backend/app` 为 `8,063` 行（`38.7%`），`frontend/src`（TS/TSX）为 `10,309` 行（`49.4%`），**业务与平台工程层合计 `18,372 / 20,850` 行，占比达 `88.1%`**（若计入 Alembic 迁移与样式文件则占 `88.6%`），远超立项时设定的 70% 目标。
+### 1. 你的项目解决什么真实问题？和“给医学算法套个网页壳”有什么区别？
+**答**：我们聚焦**影像后处理技师、医工科研团队与教学协作（定位 A）**在日常 CT 三维重建里的 4 个真实工程痛点：① 桌面软件（如 3D Slicer）手工步骤不留痕、改参返工难复现；② LPS/RAS+ 坐标混用容易静默镜像翻转或体积失真；③ 原始 DICOM 直接拷贝易泄露 PHI 隐私且缺乏角色交接与审核留痕；④ 单机重算阻塞电脑、导出前缺乏水密/层厚/HU 等标准化质量检查。  
+平台把 `medrecon-engine` 算子内核包进完整的**可复现、可审计工程闭环**：不可变 Run 快照 + 节点级内容缓存、DICOM PS3.15 脱敏与审计导出台账、项目白名单隔离、4 角色 RBAC、3D Dice/IoU 对比评测、离线 HTML 报告与离线质控预检引擎（按非生成源码行数计：`engine` 2,478 行 / 11.9%、`backend` 8,063 行 / 38.7%、`frontend` 10,309 行 / 49.4%，工程平台代码占比约 **88.1%**）。
 
-### 2. 为什么设计 4 个角色，而且影像科高年资医师既能申请又能审阅？
-**答**：采用软件工程标准的 **NIST RBAC1 层级角色模型** + **职责分离（SoD）**。普通临床科室医生持 `CLINICIAN` 角色（只能提申请、看进度、取定稿成品，不能越权签收质控）；影像科高年资医师持 `REVIEWER` 角色（向上继承提单权 + 独占质控签收权）；真正卡死的合规防线是**制审分离**：执行该次重建任务的 `triggered_by` 不得对自己跑出的结果签收通过，而“高年资医师提单 → 技师重建 → 高年资医师验收”完全符合医院真实流程。
+### 2. 为什么中期复盘后主动砍掉了创伤急救量表、全站私聊浮窗、RAG 和公告栏？
+**答**：我们复盘发现原 v3.1 规划曾参考医院辅助诊断平台，混入了**与工具能力错位**的急诊抢救功能（例如“张力性气胸 → 静脉补液/抢救通道”，但真实急诊论秒处理，不会等离线 DAG 重建 40 秒）以及偏医院 OA 的边缘功能（群聊/私聊/公告栏/`pgvector` RAG）。  
+因此我们主动收束回定位 A：将急救量表重构为**基于真实 `spatial_meta` / `metrics` / `deid_report` / `evaluations` 的离线质控预检引擎（`recon_qc_precheck` / `benchmark_protocol`）**，将与核心痛点无关的模块明确后置到 v2.0。**做减法是为了让每个功能都精准对应真实痛点。**
 
-### 3. 一个人开发，为什么要做成 Redis + Celery 双队列和异步架构？
-**答**：单次 CT 三维重建耗时 30~60 秒以上，同步 HTTP 会直接阻塞和超时。我们按**控制面（`q_default`，毫秒级 DAG 推进）与计算面（`q_compute`，CPU 密集算子，固定 `-c 1` 防 OOM）**隔离两类队列，确保计算满载时调度与页面操作丝毫不卡顿；现场可演示 `--scale worker_compute=2` 横向加速，以及停掉计算 Worker 后的故障隔离与超时自愈。
+### 3. 为什么设计 4 个角色？如何防止越权和自己审自己？
+**答**：按真实协作分工设计 4 个角色（保留数据库枚举兼容）：`ADMIN`（管理员）、`RESEARCHER`（重建技师，上传/编排/重建/评测）、`REVIEWER`（质控审阅员，核验阅片与后续门禁二签收）、`CLINICIAN`（需求发起方，如临床或课题成员，建档脱敏受试者、发起委托单并查看授权结果）。  
+所有接口每次请求查库核验 `is_active` / 最新 `role` / `token_valid_after`；私有项目通过 `ensure_project_access` 强制白名单隔离（非成员直连返 `403` 并记审计）；Phase B 门禁二签收将强制校验制审分离（SoD：`reviewed_by != run.triggered_by`）。
 
-### 4. 第 2 周实战中遇到过什么真实并发问题？怎么解决的？
-**答**：在真实 Docker 双 Worker 并发跑分支汇合模板时，捕获过 PostgreSQL `DeadlockDetected` 死锁——原因是 `advance_run` 先锁 `pipeline_runs` 再锁 `node_executions`，而 `execute_node` 先锁 `node_executions` 再锁 `pipeline_runs`。我们通过在全系统固化**统一行锁顺序（始终先锁 `pipeline_runs`，再锁 `node_executions`）**根除了死锁，并编写真实 PG+Redis 多线程并发集成测试永久回归验证。
+### 4. 为什么要做成 Redis + Celery 双队列异步架构？
+**答**：单次 CT 三维重建耗时 30~60 秒以上，同步 HTTP 会阻塞和超时。我们按**控制面（`q_default`，毫秒级 DAG 推进）与计算面（`q_compute`，CPU 密集算子，固定 `-c 1` 防 OOM）**隔离两类队列，确保计算满载时调度与页面操作丝毫不卡顿；并支持按需横向扩容计算节点（`worker_compute`）与超时自愈。
 
-### 5. 为什么用 PostgreSQL 单源状态 + 分级轮询，而不用 WebSocket 和 Redis 取消键？
-**答**：详见 `ADR-005`。以 PostgreSQL 为唯一状态真源消除了 PG 与 Redis 双写不一致、Redis 重启丢取消信号以及 WebSocket 断线丢事件三大分布式风险。前端按场景分级轮询（活跃重建 `1 s`、会诊讨论 `3 s`、通知 `30 s`），终态自动停询，刷新页面天然恢复，算子内 2 s 节流查 PG 主键耗时不足 `0.3 ms`。
+### 5. 实战中遇到过什么真实并发/工程问题？怎么解决的？
+**答**：主要有 4 个已记录在 [ai-workflow-log.md](ai-workflow-log.md) 中的真实踩坑：
+1. **PostgreSQL 死锁**：第 2 周双 Worker 并发跑分支汇合模板时捕获 `DeadlockDetected`——原因是 `advance_run_tx` 与 `execute_node` 行锁顺序相反。全局固化**先锁 `pipeline_runs`，再锁 `node_executions`** 后彻底消除，并有并发集成测试守护。
+2. **`nibabel 5.5` 头信息行为**：回读文件时内存 `header.get_slope_inter()` 返回 `(None, None)`，经字节级核查确认磁盘 `[112:120]` 已写入 `(1.0, 0.0)`，缩放参数被移入 `dataobj.slope/inter`。
+3. **NiiVue 0.46 API 细节**：掩码须调 `nv.volumes[i].setColormapLabel(cmap)`（含索引数组 `I`）；默认 `meshThicknessOn2D=Infinity` 会导致 2D 切片叠满全胸廓网格，需设 `2.0`；`data.mm` 是 4 元齐次 `Float32Array`；`setInterpolation(false)` 表示关闭最近邻插值（启用线性平滑）。
+4. **Alembic 修订号截断**：`alembic_version.version_num` 默认 `VARCHAR(32)`，34 字符修订号报错后缩短为 `0002_clinical_archive`。
 
-### 6. 怎么保证三维模型的空间位置和物理体积是真的准确，而不是“看起来像”？
-**答**：有三层客观证据链（见 `ADR-002`）：
-1. **黄金几何单测**：半径 `20 mm` 球体在各向同性、各向异性（`0.7×0.7×2.5 mm`）和负行列式反射矩阵三种条件下，体积误差均 `< 2%`；
-2. **纯 `nibabel` 算子层与按轴预览公式**：消灭 ITK（LPS / `z,y,x`）与 NIfTI（RAS+ / `i,j,k`）混用翻转，预览图中心偏差 `0.0 mm`；
-3. **跨工具实测**：二进制 STL 80 字节头写入 `SPACE=RAS`，已将同一 `CT-chest` 数据同时拖入 NiiVue 0.46 和 3D Slicer 5.12.4 交叉核对，方向、贴合度与体积完全一致（截图存档在 `docs/assets/`）。
+### 6. 为什么用 PostgreSQL 单源状态 + 分级轮询，而不用 WebSocket 和 Redis 取消键？
+**答**：详见 [ADR-005](adr/005-polling-and-pg-single-source.md)。PG 单源消除了双写不一致、Redis 重启丢取消信号与 WebSocket 断线补发三大风险。非终态 Run 详情页每 `1 s` 轮询，终态自动停询，刷新即恢复；算子内每 `2 s` 节流查 PG 主键耗时 `< 0.3 ms`。
 
-### 7. 为什么内容寻址缓存不会返回错误或过期结果？
-**答**：`cache_key` 涵盖 `operator_id`、`operator_version`、经 Pydantic 补全默认值后的规范化参数 JSON 及全部输入产物的 `sha256`；所有 `.nii.gz` 走 `DeterministicGzipFile(mtime=0)` 确定性写出保证哈希稳定；命中前强校验所属 Run/Volume 未软删除且物理文件与预览文件均存在；`AGENTS.md` 硬性规定算子行为变更必升 `version`。在真实 `CT-chest.nrrd` 骨骼模板（首次全量 `56.70 s`）上仅改 `smooth_1.iterations` 的两轮实测均实现 7/9 上游节点 `0 ms` 复用：**第 2 周 Docker 双队列 API 实测（`10 → 15`）耗时降至 `7.27 s`；第 3 周前端工作台改参实测（`10 → 18`，多 3 轮迭代）耗时降至 `8.20 s`**（详见 `ADR-004`）。
+### 7. 怎么保证三维模型的空间位置和物理体积是真的准确，而不是“看起来像”？
+**答**：三层客观证据链（见 [ADR-002](adr/002-ras-coordinates.md)）：
+1. **黄金几何单测**：半径 `20 mm` 球体在各向同性、各向异性（`0.7×0.7×2.5 mm`）和负行列式反射矩阵（`det=-1`）下，体积误差均 `< 2%`；
+2. **纯 `nibabel` 算子层 + 按轴预览公式**：避免 ITK（LPS / `z,y,x`）与 NIfTI（RAS+ / `i,j,k`）混用翻转，预览图中心偏差 `0.0 mm`；
+3. **跨工具实测**：`SPACE=RAS` 二进制 STL 已与 `raw.preview.nii.gz` 分别拖入 NiiVue 0.46 与 3D Slicer 5.12.4 交叉核对，方向与贴合度一致（截图存档在 `docs/assets/`）。同时如实记录：`CT-chest` 未清洗阈值骨网格因噪声碎块非流形接触会出现 `is_watertight_before=false`，所以系统保留掩码体素体积并允许 `volume_cm3` 为空、由质控预检对 `PRINT_3D` 非水密给出 `BLOCK` 阻断预警。
 
-### 8. 既然转成了 NIfTI，DICOM 脱敏还有什么实际价值？
-**答**：三层合规价值：① 上传原件落在独立隔离区，处理完毕在 `finally` 立即销毁，原始 PHI 绝不入库也不进日志；② 脱敏严格参照 DICOM PS3.15（含 `file_meta` `(0002,0003)` 同步重映射、私有标签清除、非零负向日期偏移），并产出可导出的 `dicom_deid.zip` 供下游工具链使用；③ 新增**门禁一脱敏复核放行**，必须由技师确认无明文脱敏报告后才允许进入重建。
+### 8. 为什么内容寻址缓存不会返回错误或过期结果？
+**答**：`cache_key` 覆盖 `operator_id`、`operator_version`、经 Pydantic 补全默认值后的规范化参数 JSON 与全部输入产物的 `sha256`；所有 `.nii.gz` 经 `DeterministicGzipFile(mtime=0)` 写出；命中前校验所属 Run/Volume 未软删且物理文件与预览文件均存在；规范强制算子行为变更必升 `version`。  
+**两组实测数据（不同场景勿混淆）**：
+- 第 2 周 Docker 双队列端到端测试（`smooth_1.iterations`: `10 → 15`）：全量 **`56.70 s` → `7.27 s`**（7/9 节点 `0 ms` 缓存命中）；
+- 第 3 周前端工作台“载入改参再跑”（`smooth_1.iterations`: `10 → 18`）：全量 **`56.70 s` → `8.20 s`**（7/9 节点 `0 ms` 缓存命中）。
 
-### 9. 为什么不用 MinIO，怎么体现存储可扩展性？
-**答**：详见 `ADR-003`。本地共享卷消除了容器内外 SigV4 Host 透传与 CORS 问题，且让所有下载 100% 过 FastAPI 鉴权与导出审计；同时通过 `StorageBackend` 抽象层实现依赖倒置（数据库只存相对 `storage_key`），未来多机部署只需新增 `S3StorageBackend` 实现类，业务代码零改动。
+### 9. 既然转成了 NIfTI，DICOM 脱敏还有什么实际价值？
+**答**：① 上传原件只落隔离区，处理结束在 `finally` 立即销毁，原始 PHI 不入库也不入日志；② 严格按 DICOM PS3.15 规则清理头字段/私有标签、加盐 HMAC-SHA256、非零负向日期偏移（`30~364` 天）并同步更新 `file_meta.MediaStorageSOPInstanceUID` `(0002,0003)`，产出可导出的 `dicom_deid.zip`；③ 下载受 RBAC（仅 `ADMIN`/`RESEARCHER`）与项目白名单保护并记 `EXPORT_DICOM_ZIP` 审计。*注*：受试者自由文本表单的防明文校验目前为正则拦截 15/18 位身份证与 11 位手机号，姓名与住址仍须人工遵守脱敏规范。
 
-### 10. 如果将来团队同事训练了深度学习模型（如 UNet / 创伤检测 / 医疗 LLM），能接进来吗？
-**答**：完全可以。`medrecon-engine` 采用装饰器自动注册的插件架构，新算法只需继承 `BaseOperator` 并提供 Pydantic 参数模型，后端 `/operators` 与前端 React Flow/RJSF 表单无需改代码即可自动识别；对于远程 GPU 推理或医疗 LLM 服务，我们也已在 `docs/api-contract.md` 预留标准 `ExternalAIServiceAdapter`（含内网密钥与超时降级到内置规则引擎的兜底机制）。
+### 10. 为什么不用 MinIO？真要换 S3/对象存储需要改什么？
+**答**：详见 [ADR-003](adr/003-storage-backend-abstraction.md)。本地共享卷避免了容器内外 SigV4 Host 透传与 CORS 复杂性，并让下载 100% 经过 FastAPI 鉴权与导出审计。`StorageBackend` 已隔离了数据库与业务层（只存相对 `storage_key`），**如实说明边界**：当前 `tasks_compute.py`、`tasks_ingest.py` 和 `report_builder.py` 仍通过 `resolve_path()` 获取本地 `Path` 传给算子内核，未来接入 `S3StorageBackend` 时需补充临时文件下载/上传适配层（数据库与 API 契约无需改造）。
+
+### 11. 经典阈值算子的局限是什么？如果以后接入深度学习分割模型怎么做？
+**答**：经典 HU 阈值擅长标准 CT 的骨骼/肺实质（可解释、纯 CPU 无需显存、零训练门槛），但在**骨质疏松薄皮质断裂、金属高亮伪影、呼吸运动重影、软组织粘连**场景下需要人工复核与调参——这也是质控预检引擎显式提示这些风险的原因。  
+未来接入新算法（如轻量 ONNX 分割）只需在 `medrecon-engine` 中继承 `BaseOperator` 并用 `@register_operator` 注册，提供带中文描述与单位的 Pydantic 参数模型，后端 `/operators` 与前端 React Flow/RJSF 表单即可自动识别。
 
 ---
 
-## 二、5 分钟现场答辩演示剧本（`v1.0-Full` 最终答辩目标态）
-
-> [!NOTE]
-> **进度同步说明（截至阶段 4b · `week4b-clinical-phase-a`）**：下表为项目全部完工（`v1.0-Full`）后的**最终答辩黄金剧本**。
-> - **当前（4b）已可现场实操演示**：工作台 2×2 ECharts 看板、4 角色 RBAC、私有项目白名单隔离（`403`）、防明文 PHI 脱敏患者建档、加急临床申请单与 SLA 标红、DICOM PS3.15 脱敏与 `dicom_deid.zip`、DAG 编排与 7/9 缓存 `0 ms` 重跑、NiiVue 2D/3D 阅片与 GT 3D Dice/IoU 双色叠图、持久化临床评估与规则引擎建议、血缘图、截图与离线 HTML 报告、用户管理与 `EXPORT_*` 导出审计台账。
-> - **待阶段 5a / 5b–6 补齐后解锁**：门禁一 DICOM `PENDING_DEID_REVIEW` 人工放行、门禁二质控审阅与 RAS 坐标批注/SoD 拦截、全局浮窗会诊与双通道 LLM、Word `.docx` 报告、批量跑批与回收站恢复、生产 `docker-compose.yml` `--scale worker_compute=2` 扩容演练。若做阶段性中期汇报，请跳过上述待解锁动作并口头说明后续里程碑。
+## 二、5 分钟现场答辩演示剧本（定位 A · 如实区分当前已落地与 Phase B）
 
 | 时间 | 角色与页面 | 演示动作与解说重点 |
 | :---: | :--- | :--- |
-| **0:00–0:45** | **管理员 (`admin`)** → `/dashboard`、`/admin/projects` | 展示角色化临床工作台与 ECharts 统计看板；亮出默认 `SHARED` 课题与 1 个 `PRIVATE` 白名单专病项目，说明 4 角色层级 RBAC 与数据隔离 |
-| **0:45–1:30** | **临床医师 (`clinician`)** → `/clinical-records` | 建脱敏患者并提交“胸部骨骼三维重建”加急申请单；顺手演示 `clinician` 侧栏无编排工坊与质控签收权 |
-| **1:30–2:30** | **技师 (`researcher`)** → `/volumes` → `/workbench` | 工作台收到待办；上传虚构 PHI DICOM Zip 展示**门禁一无明文脱敏报告与确认放行**；进入重建工坊加载 `ct_bone_recon` 分支汇合 SOP 发起异步重建，展示 1 s 实时进度与双队列解耦 |
-| **2:30–3:30** | **技师 (`researcher`) → 质控医师 (`reviewer`)** → 一体化诊疗核验台 | 在 NiiVue 同坐标展示平滑 CT + 离散红膜掩码 + 3D 骨骼 STL + 体积/面数指标，填写临床评估生成持久化规则建议并提审；切 `reviewer` 账号，点击十字线拾取 **RAS 坐标**留一条缺陷批注并打回返工（说明 SoD 禁止技师自审） |
-| **3:30–4:20** | **技师 (`researcher`) → 质控医师 (`reviewer`)** | 技师收到打回通知，点「载入改参再跑」仅调大平滑迭代次数——**7/9 上游节点秒级 `缓存命中 · 0 ms`**；再次提审，质控医师签收定稿 |
-| **4:20–5:00** | **临床医师 & 管理员** → 报告/导出/血缘/运维 | 一键导出含医师签核结论的**离线 HTML 与 Word `.docx` 报告**并下载 `SPACE=RAS` STL（展示 3D Slicer 交叉验证存档图）；管理员展示血缘图、导出审计台账、回收站恢复与 `--scale worker_compute=2` 扩容能力收尾 |
+| **0:00–0:45** | **管理员 (`admin`)** → `/dashboard`、`/admin/projects` | 展示工作台 KPI 与 2×2 ECharts 看板；亮出默认 `SHARED` 空间与 `PRIVATE` 白名单课题（非成员直连返 `403` 并写审计），说明 4 角色分工与定位 A 的取舍（砍掉了无关急救/OA 功能） |
+| **0:45–1:25** | **需求发起方 (`clinician`)** → `/patients`、`/clinical-records` | 建脱敏受试者（顺手演示输入手机号被 `400 PHI_INPUT_REJECTED` 拦截），发起“胸部骨骼 3D 打印验证”重建委托单；展示侧栏自动隐藏「重建工坊」与「系统治理」 |
+| **1:25–2:30** | **重建技师 (`researcher`)** → `/volumes` → `/workbench` | 上传虚构 PHI DICOM Zip 展示无明文 `deid_report`（日期负向偏移、私有标签清除、忽略辅助序列）并下载 `dicom_deid.zip`；进入编排工坊加载 `ct_bone_recon` 预设触发重建，演示 1 s 轮询与双队列隔离 |
+| **2:30–3:30** | **重建技师 (`researcher`)** → `/runs/:id` → `/clinical-records/:id` | 在 NiiVue 同坐标展示平滑 CT + 离散红膜掩码 + `SPACE=RAS` STL（对比 3D Slicer 5.12.4 截图）；回到委托核验台切「交付质控预检」勾选 `3D 打印` + `强制水密`，演示引擎基于**真实指标**产出 `BLOCK` / `WARN` / `PASS` 预警（以及「科研复现预检」检出缺 GT 评测） |
+| **3:30–4:20** | **重建技师 (`researcher`)** → `/workbench` → `/runs/:id` | 点击「载入改参再跑」仅调大 `smooth_1.iterations`——**7/9 上游节点秒级 `缓存命中 · 0 ms`**（耗时大幅缩短）；对比原 Run 展示血缘图跨 Run 缓存根来源 |
+| **4:20–5:00** | **技师 / 管理员** → `/evaluations`、报告导出、`/admin/audit` | 展示 3D Dice/IoU 双色叠图量化对比；一键生成带水印、Base64 截图、冻结参数快照与免责声明的**自包含离线 HTML 报告**；最后打开审计日志筛选 `EXPORT_*` 导出台账收尾（补充说明 Phase B 门禁一/二与生产 Compose 规划） |

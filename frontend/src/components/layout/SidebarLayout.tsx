@@ -26,8 +26,8 @@ import { Button } from "../ui/Button";
 export const ROLE_LABELS: Record<string, string> = {
   ADMIN: "管理员",
   RESEARCHER: "重建技师",
-  REVIEWER: "质控医师",
-  CLINICIAN: "临床医师",
+  REVIEWER: "质控审阅员",
+  CLINICIAN: "需求发起方",
 };
 
 interface NavItem {
@@ -76,14 +76,14 @@ export function SidebarLayout({ children }: { children: React.ReactNode }) {
   const groups: NavGroup[] = [
     {
       title: "概览",
-      items: [{ to: "/dashboard", label: "临床工作台", icon: LayoutDashboard }],
+      items: [{ to: "/dashboard", label: "工作台", icon: LayoutDashboard }],
     },
     {
-      title: "临床协同",
+      title: "数据与委托",
       items: [
-        { to: "/patients", label: "脱敏患者", icon: UserRound },
-        { to: "/clinical-records", label: "临床申请单", icon: ClipboardList },
-        { to: "/volumes", label: "病例影像", icon: Database },
+        { to: "/patients", label: "脱敏受试者", icon: UserRound },
+        { to: "/clinical-records", label: "重建委托单", icon: ClipboardList },
+        { to: "/volumes", label: "影像病例", icon: Database },
       ],
     },
     {
@@ -99,8 +99,8 @@ export function SidebarLayout({ children }: { children: React.ReactNode }) {
           {
             title: "系统治理",
             items: [
-              { to: "/admin/projects", label: "科室与白名单", icon: FolderKanban },
-              { to: "/admin/categories", label: "分类字典", icon: Tags },
+              { to: "/admin/projects", label: "项目与白名单", icon: FolderKanban },
+              { to: "/admin/categories", label: "部位分类", icon: Tags },
               { to: "/admin/users", label: "用户管理", icon: Users },
               { to: "/admin/audit", label: "审计日志", icon: FileSearch },
             ],
@@ -141,7 +141,7 @@ export function SidebarLayout({ children }: { children: React.ReactNode }) {
             <div className="flex items-center gap-2">
               <span className="text-[15px] font-bold tracking-tight">MedRecon Studio</span>
               <span className="mono hidden rounded-md bg-sky-50 px-1.5 py-0.5 text-[10px] font-semibold text-sky-700 ring-1 ring-inset ring-sky-600/15 sm:inline">
-                v3.0
+                v3.1
               </span>
             </div>
           </Link>
@@ -173,7 +173,7 @@ export function SidebarLayout({ children }: { children: React.ReactNode }) {
 
         {user && (
           <div className="flex items-center gap-2.5">
-            {/* Notification Bell Placeholder (Phase 5a will wire live PG notifications) */}
+            {/* Notification Bell Placeholder (Phase B will wire live PG notifications) */}
             <div ref={bellRef} className="relative">
               <button
                 type="button"
@@ -187,10 +187,10 @@ export function SidebarLayout({ children }: { children: React.ReactNode }) {
                 <div className="absolute right-0 mt-2 w-72 rounded-xl border border-slate-200 bg-white p-4 shadow-lg">
                   <div className="flex items-center justify-between">
                     <span className="text-xs font-semibold text-slate-900">站内通知中心</span>
-                    <Badge variant="neutral">Phase 5a</Badge>
+                    <Badge variant="neutral">Phase B</Badge>
                   </div>
                   <p className="mt-2 text-xs leading-relaxed text-slate-500">
-                    暂无未读提醒。下一阶段将上线质控打回、签收通知与会诊 `@提及` 站内提醒。
+                    暂无未读提醒。后续将接入重建终态、脱敏复核与质控打回/签收提醒。
                   </p>
                 </div>
               )}
@@ -271,7 +271,7 @@ export function SidebarLayout({ children }: { children: React.ReactNode }) {
             <div className="border-t border-slate-100 p-3">
               <div className="flex items-start gap-2 rounded-lg bg-slate-50 p-2.5 text-[11px] leading-relaxed text-slate-500">
                 <Lock className="mt-0.5 h-3.5 w-3.5 shrink-0 text-slate-400" />
-                <span>院内辅助规划平台，严禁录入明文个人身份信息（PHI）。</span>
+                <span>影像后处理与科研质控平台，严禁录入明文个人身份信息（PHI）。</span>
               </div>
             </div>
           )}

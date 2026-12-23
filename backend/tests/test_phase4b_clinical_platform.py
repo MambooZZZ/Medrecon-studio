@@ -372,29 +372,94 @@ def test_tc_b06_rule_engine_plan_persistence_and_sla(
     )
     assert upd.status_code == 200
 
-    # Generate trauma triage Grade I via fatal injury veto
-    gen = client.post(
+    # 1) Reconstruction QC precheck: PRINT_3D + non-watertight + thick slice -> BLOCK
+    bad_node = NodeExecution(
+        run_id=run.id,
+        node_id="export_bad",
+        operator_id="mesh.decimate_and_export",
+        operator_version="1.0.0",
+        status="SUCCEEDED",
+        cache_hit=False,
+        finished_at=datetime.now(UTC) + timedelta(seconds=1),
+        metrics={
+            "pre_decimation_volume_cm3": 360.5,
+            "surface_area_cm2": 910.2,
+            "faces": 350000,
+            "is_watertight": False,
+        },
+    )
+    db_session.add(bad_node)
+    db_session.commit()
+
+    gen_block = client.post(
         f"/api/v1/clinical-records/{rec_id}/generate-plan",
         headers=hdr,
         json={
             "channel": "rule",
-            "scale_type": "trauma_triage",
-            "clinical_assessment": {"fatal_injuries": ["张力性气胸"], "avpu": "P", "sbp_mmhg": 82},
-            "findings_markdown": "右侧多发肋骨骨折伴气胸风险",
+            "scale_type": "recon_qc_precheck",
+            "clinical_assessment": {
+                "reconstruction_goal": "PRINT_3D",
+                "focus_area": "右侧肋骨",
+                "artifact_risk": "LOW_CONTRAST",
+                "expected_watertight": True,
+                "target_max_faces": 300000,
+            },
+            "findings_markdown": "薄皮质区域疑似存在小孔洞，需复核水密性",
         },
     )
-    assert gen.status_code == 200, gen.text
-    plan = gen.json()["reference_plan"]
-    assert plan["rule_plan"]["severity_grade"] == "I"
-    assert plan["llm_status"] == "DISABLED"
-    assert "不构成医疗器械诊断" in plan["disclaimer"]
-    assert any("层厚预警" in f for f in plan["rule_plan"]["risk_flags"])
+    assert gen_block.status_code == 200, gen_block.text
+    block_plan = gen_block.json()["reference_plan"]
+    assert block_plan["scale_type"] == "recon_qc_precheck"
+    assert block_plan["rule_plan"]["severity_grade"] == "BLOCK"
+    assert block_plan["llm_status"] == "DISABLED"
+    assert "不构成医疗器械诊断" in block_plan["disclaimer"]
+    assert any("非水密" in f for f in block_plan["rule_plan"]["risk_flags"])
+    assert any("层厚预警" in f for f in block_plan["rule_plan"]["risk_flags"])
+    assert any("超出设定上限" in f for f in block_plan["rule_plan"]["risk_flags"])
 
     # Persistence check after reload GET
     fetched = client.get(f"/api/v1/clinical-records/{rec_id}", headers=hdr)
     assert fetched.status_code == 200
-    assert fetched.json()["reference_plan"]["rule_plan"]["severity_grade"] == "I"
+    assert fetched.json()["reference_plan"]["rule_plan"]["severity_grade"] == "BLOCK"
     assert fetched.json()["primary_run_detail"]["id"] == str(run.id)
+
+    # 2) Benchmark protocol: declared GT without EvaluationComparison -> PARTIAL
+    gen_bench = client.post(
+        f"/api/v1/clinical-records/{rec_id}/generate-plan",
+        headers=hdr,
+        json={
+            "channel": "rule",
+            "scale_type": "benchmark_protocol",
+            "clinical_assessment": {
+                "dataset_source": "PUBLIC_OPEN",
+                "has_ground_truth": True,
+                "require_deid_audit": False,
+                "reproducibility_note": "冻结平滑迭代 10 次作为对照基线",
+            },
+        },
+    )
+    assert gen_bench.status_code == 200, gen_bench.text
+    bench_plan = gen_bench.json()["reference_plan"]
+    assert bench_plan["scale_type"] == "benchmark_protocol"
+    assert bench_plan["rule_plan"]["severity_grade"] == "PARTIAL"
+    assert any("尚未关联任何 3D 量化对比评测" in f for f in bench_plan["rule_plan"]["risk_flags"])
+
+    # 3) Legacy trauma_triage payload stored in DB gracefully normalizes without emergency triage text
+    rec_obj = db_session.get(ClinicalRecord, uuid.UUID(rec_id))
+    assert rec_obj is not None
+    rec_obj.clinical_assessment = {"scale_type": "trauma_triage", "fatal_injuries": ["张力性气胸"]}
+    db_session.commit()
+    gen_legacy = client.post(
+        f"/api/v1/clinical-records/{rec_id}/generate-plan",
+        headers=hdr,
+        json={"channel": "rule"},
+    )
+    assert gen_legacy.status_code == 200, gen_legacy.text
+    legacy_plan = gen_legacy.json()["reference_plan"]
+    assert legacy_plan["scale_type"] == "recon_qc_precheck"
+    assert any("旧版评估模板" in f for f in legacy_plan["rule_plan"]["risk_flags"])
+    assert "静脉补液" not in legacy_plan["rule_plan"]["summary"]
+    assert "抢救" not in " ".join(legacy_plan["rule_plan"]["action_items"])
 
     # Backdate created_at > 4h to verify URGENT SLA overdue on dashboard
     rec_obj = db_session.get(ClinicalRecord, uuid.UUID(rec_id))
@@ -407,7 +472,7 @@ def test_tc_b06_rule_engine_plan_persistence_and_sla(
     sbody = summary.json()
     assert sbody["urgent_overdue_count"] == 1
     assert sbody["todos"][0]["sla_overdue"] is True
-    assert sbody["avg_cache_hit_rate"] == 100.0
+    assert sbody["avg_cache_hit_rate"] == 50.0
 
     analytics = client.get("/api/v1/dashboard/analytics?days=7", headers=hdr)
     assert analytics.status_code == 200

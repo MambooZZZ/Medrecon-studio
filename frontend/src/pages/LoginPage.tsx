@@ -59,15 +59,15 @@ export function LoginPage() {
         <div className="relative z-10 max-w-xl">
           <div className="mb-4 inline-flex items-center gap-2 rounded-full bg-white/5 px-3 py-1 text-xs font-medium text-sky-300 ring-1 ring-white/10">
             <ShieldCheck className="h-3.5 w-3.5" />
-            v3.0 临床影像质控与重建平台
+            v3.1 · 可复现三维重建与质控工作台
           </div>
           <h1 className="m-0 text-3xl font-bold leading-snug tracking-tight text-white xl:text-[34px]">
-            临床 CT 影像质控与
+            CT 影像三维重建与
             <br />
-            <span className="text-sky-400">三维重建</span>一体化平台
+            <span className="text-sky-400">可复现质控</span>工作台
           </h1>
           <p className="mt-4 text-sm leading-relaxed text-slate-300">
-            面向骨科、胸外科与影像科科研教学协作，将标准化影像入库、可视化流程编排、异步计算缓存与同坐标系 2D/3D 阅片核验串联成可复现工作流。
+            面向影像后处理技师、医工科研团队与教学协作，将脱敏入库质检、可视化 DAG 编排、节点级缓存复现与同坐标 2D/3D 核验串联为可审计工程闭环。
           </p>
 
           <div className="mt-8 grid gap-3">
@@ -110,7 +110,7 @@ export function LoginPage() {
         </div>
 
         <div className="relative z-10 text-xs leading-relaxed text-slate-400">
-          合规声明：本平台用于辅助术前规划、临床教学与科研质控协作，输出掩码、三维模型与量化指标仅供辅助参考，须经具备资质的医师人工核验。
+          合规声明：本平台用于影像后处理质控、科研复现、教学与术前规划参考，不构成医疗器械诊断或治疗决策；对外交付前须经具备资质的人员核验。
         </div>
       </div>
 
@@ -123,14 +123,14 @@ export function LoginPage() {
             </div>
             <div>
               <div className="text-sm font-bold text-slate-900">MedRecon Studio</div>
-              <div className="text-[11px] text-slate-500">v1.0-Core</div>
+              <div className="text-[11px] text-slate-500">v3.1</div>
             </div>
           </div>
 
           <div>
             <h2 className="m-0 text-2xl font-bold tracking-tight text-slate-900">登录工作台</h2>
             <p className="mt-1.5 text-sm text-slate-500">
-              请输入院内或实验演示账号继续访问
+              请输入项目或实验演示账号继续访问
             </p>
           </div>
 
@@ -188,7 +188,7 @@ export function LoginPage() {
 
           <div className="mt-6 rounded-lg border border-slate-100 bg-slate-50/80 px-3.5 py-2.5 text-[11px] leading-relaxed text-slate-500">
             <span className="font-medium text-slate-700">角色说明：</span>
-            管理员（ADMIN）与技师（RESEARCHER）支持病例入库与 DAG 编排重建；质控医师（REVIEWER）提供只读阅片与鉴权下载。
+            管理员（ADMIN）与重建技师（RESEARCHER）可执行入库、DAG 编排与对比评测；质控审阅员（REVIEWER）负责核验阅片与后续门禁签收；需求发起方（CLINICIAN）可提交委托单并查看授权结果。
           </div>
         </div>
       </div>

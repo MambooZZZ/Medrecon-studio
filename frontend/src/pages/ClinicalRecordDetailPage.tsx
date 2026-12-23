@@ -9,7 +9,7 @@ import {
   ClipboardList,
   ExternalLink,
   ShieldAlert,
-  Sparkles,
+  ShieldCheck,
   Workflow,
 } from "lucide-react";
 import { apiClient, extractErrorMessage } from "../api/client";
@@ -38,13 +38,14 @@ interface ReferencePlanShape {
   disclaimer?: string;
 }
 
-const FATAL_INJURY_OPTIONS = [
-  "气道完全梗阻",
-  "张力性气胸",
-  "大量血胸/活动性大出血",
-  "心脏压塞",
-  "连枷胸伴严重呼衰",
-];
+type ScaleType = "recon_qc_precheck" | "benchmark_protocol";
+
+function gradeBadgeVariant(grade?: string): "success" | "warning" | "danger" | "info" | "neutral" {
+  if (grade === "PASS" || grade === "READY") return "success";
+  if (grade === "WARN" || grade === "PARTIAL") return "warning";
+  if (grade === "BLOCK" || grade === "INCOMPLETE") return "danger";
+  return "info";
+}
 
 export function ClinicalRecordDetailPage() {
   const { recordId } = useParams<{ recordId: string }>();
@@ -52,20 +53,18 @@ export function ClinicalRecordDetailPage() {
   const canWrite = canWriteRole(user?.role);
   const queryClient = useQueryClient();
 
-  const [scaleType, setScaleType] = useState<"thoracic_bone_preop" | "trauma_triage">(
-    "thoracic_bone_preop",
-  );
-  // Preop assessment fields
+  const [scaleType, setScaleType] = useState<ScaleType>("recon_qc_precheck");
+  // Reconstruction QC precheck fields
   const [focusArea, setFocusArea] = useState("");
-  const [surgicalGoal, setSurgicalGoal] = useState("");
-  const [lesionComplexity, setLesionComplexity] = useState("MODERATE");
-  const [boneQuality, setBoneQuality] = useState("NORMAL");
-  // Trauma triage fields
-  const [fatalInjuries, setFatalInjuries] = useState<string[]>([]);
-  const [avpu, setAvpu] = useState("A");
-  const [sbpMmhg, setSbpMmhg] = useState("");
-  const [hrBpm, setHrBpm] = useState("");
-  const [rrBpm, setRrBpm] = useState("");
+  const [reconstructionGoal, setReconstructionGoal] = useState("RESEARCH_BENCHMARK");
+  const [artifactRisk, setArtifactRisk] = useState("NONE");
+  const [expectedWatertight, setExpectedWatertight] = useState(false);
+  const [targetMaxFaces, setTargetMaxFaces] = useState("300000");
+  // Benchmark reproducibility fields
+  const [datasetSource, setDatasetSource] = useState("PUBLIC_OPEN");
+  const [hasGroundTruth, setHasGroundTruth] = useState(false);
+  const [requireDeidAudit, setRequireDeidAudit] = useState(false);
+  const [reproNote, setReproNote] = useState("");
 
   const [findings, setFindings] = useState("");
   const [bindVolumeId, setBindVolumeId] = useState("");
@@ -79,7 +78,7 @@ export function ClinicalRecordDetailPage() {
       const { data, error } = await apiClient.GET("/api/v1/clinical-records/{record_id}", {
         params: { path: { record_id: recordId! } },
       });
-      if (error || !data) throw new Error(extractErrorMessage(error, "加载临床记录详情失败"));
+      if (error || !data) throw new Error(extractErrorMessage(error, "加载委托记录详情失败"));
       return data;
     },
   });
@@ -90,18 +89,20 @@ export function ClinicalRecordDetailPage() {
   useEffect(() => {
     if (!record) return;
     const assess = (record.clinical_assessment ?? {}) as Record<string, unknown>;
-    const st =
-      assess.scale_type === "trauma_triage" ? "trauma_triage" : "thoracic_bone_preop";
+    const st: ScaleType =
+      assess.scale_type === "benchmark_protocol" ? "benchmark_protocol" : "recon_qc_precheck";
     setScaleType(st);
     setFocusArea(String(assess.focus_area ?? record.anatomy_region ?? ""));
-    setSurgicalGoal(String(assess.surgical_goal ?? record.clinical_purpose ?? ""));
-    setLesionComplexity(String(assess.lesion_complexity ?? "MODERATE"));
-    setBoneQuality(String(assess.bone_quality ?? "NORMAL"));
-    setFatalInjuries(Array.isArray(assess.fatal_injuries) ? assess.fatal_injuries.map(String) : []);
-    setAvpu(String(assess.avpu ?? "A"));
-    setSbpMmhg(assess.sbp_mmhg != null ? String(assess.sbp_mmhg) : "");
-    setHrBpm(assess.hr_bpm != null ? String(assess.hr_bpm) : "");
-    setRrBpm(assess.rr_bpm != null ? String(assess.rr_bpm) : "");
+    setReconstructionGoal(String(assess.reconstruction_goal ?? "RESEARCH_BENCHMARK"));
+    setArtifactRisk(String(assess.artifact_risk ?? "NONE"));
+    setExpectedWatertight(Boolean(assess.expected_watertight ?? false));
+    setTargetMaxFaces(
+      assess.target_max_faces != null ? String(assess.target_max_faces) : "300000",
+    );
+    setDatasetSource(String(assess.dataset_source ?? "PUBLIC_OPEN"));
+    setHasGroundTruth(Boolean(assess.has_ground_truth ?? false));
+    setRequireDeidAudit(Boolean(assess.require_deid_audit ?? false));
+    setReproNote(String(assess.reproducibility_note ?? ""));
     setFindings(record.findings_markdown ?? "");
     setBindVolumeId(record.volume_id ?? "");
     setBindRunId(record.primary_run_id ?? "");
@@ -130,22 +131,22 @@ export function ClinicalRecordDetailPage() {
   });
 
   const buildAssessmentPayload = (): Record<string, unknown> => {
-    if (scaleType === "trauma_triage") {
+    if (scaleType === "benchmark_protocol") {
       return {
-        scale_type: "trauma_triage",
-        fatal_injuries: fatalInjuries,
-        avpu,
-        sbp_mmhg: sbpMmhg ? Number(sbpMmhg) : null,
-        hr_bpm: hrBpm ? Number(hrBpm) : null,
-        rr_bpm: rrBpm ? Number(rrBpm) : null,
+        scale_type: "benchmark_protocol",
+        dataset_source: datasetSource,
+        has_ground_truth: hasGroundTruth,
+        require_deid_audit: requireDeidAudit,
+        reproducibility_note: reproNote.trim(),
       };
     }
     return {
-      scale_type: "thoracic_bone_preop",
+      scale_type: "recon_qc_precheck",
       focus_area: focusArea.trim(),
-      surgical_goal: surgicalGoal.trim(),
-      lesion_complexity: lesionComplexity,
-      bone_quality: boneQuality,
+      reconstruction_goal: reconstructionGoal,
+      artifact_risk: artifactRisk,
+      expected_watertight: expectedWatertight,
+      target_max_faces: targetMaxFaces ? Number(targetMaxFaces) : 300000,
     };
   };
 
@@ -162,7 +163,7 @@ export function ClinicalRecordDetailPage() {
       return data;
     },
     onSuccess: () => {
-      setStatusMsg({ type: "ok", text: "已更新绑定影像与主重建 Run。" });
+      setStatusMsg({ type: "ok", text: "已更新绑定影像病例与主重建 Run。" });
       void queryClient.invalidateQueries({ queryKey: ["clinical-record", recordId] });
     },
     onError: (err) =>
@@ -183,15 +184,15 @@ export function ClinicalRecordDetailPage() {
           },
         },
       );
-      if (error || !data) throw new Error(extractErrorMessage(error, "生成规则参考建议失败"));
+      if (error || !data) throw new Error(extractErrorMessage(error, "执行质控预检失败"));
       return data;
     },
     onSuccess: () => {
-      setStatusMsg({ type: "ok", text: "临床评估已保存，规则引擎参考建议已持久化入库。" });
+      setStatusMsg({ type: "ok", text: "评估配置已保存，质控预检结果已持久化入库。" });
       void queryClient.invalidateQueries({ queryKey: ["clinical-record", recordId] });
     },
     onError: (err) =>
-      setStatusMsg({ type: "err", text: err instanceof Error ? err.message : "生成建议失败" }),
+      setStatusMsg({ type: "err", text: err instanceof Error ? err.message : "执行预检失败" }),
   });
 
   // Extract latest mask & mesh artifact IDs from bound primary run (immutable IDs only)
@@ -215,7 +216,7 @@ export function ClinicalRecordDetailPage() {
   if (detailQuery.isLoading) {
     return (
       <div className="mx-auto max-w-[1440px] px-6 py-12 text-center text-sm text-slate-400">
-        正在加载一体化诊疗工作台...
+        正在加载重建交付与质控核验台...
       </div>
     );
   }
@@ -224,7 +225,7 @@ export function ClinicalRecordDetailPage() {
       <div className="mx-auto max-w-[1440px] px-6 py-12">
         <div className="flex items-center gap-2 rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">
           <AlertCircle className="h-4 w-4 shrink-0" />
-          <span>{detailQuery.error?.message ?? "未找到该临床记录"}</span>
+          <span>{detailQuery.error?.message ?? "未找到该重建委托记录"}</span>
         </div>
       </div>
     );
@@ -257,7 +258,7 @@ export function ClinicalRecordDetailPage() {
             </div>
             <p className="mt-0.5 text-xs text-slate-500">
               {record.project_name ?? "—"} · {record.anatomy_region} · {record.clinical_purpose} ·{" "}
-              {record.patient_alias ? `${record.patient_alias} (${record.patient_anon_code})` : "未绑定患者"}
+              {record.patient_alias ? `${record.patient_alias} (${record.patient_anon_code})` : "未绑定受试者"}
             </p>
           </div>
         </div>
@@ -299,7 +300,7 @@ export function ClinicalRecordDetailPage() {
         </div>
       )}
 
-      {/* Split Workspace: Left 7 cols Dark Diagnostic Viewport | Right 5 cols Assessment & Rule Plan */}
+      {/* Split Workspace: Left 7 cols Dark Diagnostic Viewport | Right 5 cols QC Precheck */}
       <div className="grid grid-cols-1 gap-5 xl:grid-cols-12">
         <div className="space-y-4 xl:col-span-7">
           {/* Binding Strip */}
@@ -373,42 +374,42 @@ export function ClinicalRecordDetailPage() {
           </Card>
         </div>
 
-        {/* Right: Structured Assessment + Persistent Rule-Engine Reference Plan */}
+        {/* Right: Structured QC Precheck + Persistent Rule Engine Result */}
         <div className="space-y-4 xl:col-span-5">
           <Card className="space-y-4 p-5">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <h2 className="m-0 text-[15px] font-semibold text-slate-900">结构化临床评估</h2>
+              <h2 className="m-0 text-[15px] font-semibold text-slate-900">重建质控预检配置</h2>
               <div className="flex rounded-lg bg-slate-100 p-0.5 text-xs">
                 <button
                   type="button"
-                  onClick={() => setScaleType("thoracic_bone_preop")}
+                  onClick={() => setScaleType("recon_qc_precheck")}
                   className={`rounded-md px-2.5 py-1 font-medium transition-colors ${
-                    scaleType === "thoracic_bone_preop"
+                    scaleType === "recon_qc_precheck"
                       ? "bg-white text-slate-900 shadow-2xs"
                       : "text-slate-500"
                   }`}
                 >
-                  胸部术前评估
+                  交付质控预检
                 </button>
                 <button
                   type="button"
-                  onClick={() => setScaleType("trauma_triage")}
+                  onClick={() => setScaleType("benchmark_protocol")}
                   className={`rounded-md px-2.5 py-1 font-medium transition-colors ${
-                    scaleType === "trauma_triage"
+                    scaleType === "benchmark_protocol"
                       ? "bg-white text-slate-900 shadow-2xs"
                       : "text-slate-500"
                   }`}
                 >
-                  创伤急救 Ⅰ~Ⅴ 级
+                  科研复现预检
                 </button>
               </div>
             </div>
 
-            {scaleType === "thoracic_bone_preop" ? (
+            {scaleType === "recon_qc_precheck" ? (
               <div className="space-y-3">
                 <div className="grid grid-cols-2 gap-3">
                   <label className="block space-y-1 text-xs font-medium text-slate-700">
-                    重点关注区域
+                    重点核查区域
                     <input
                       value={focusArea}
                       onChange={(e) => setFocusArea(e.target.value)}
@@ -417,127 +418,113 @@ export function ClinicalRecordDetailPage() {
                     />
                   </label>
                   <label className="block space-y-1 text-xs font-medium text-slate-700">
-                    规划目标
+                    重建交付用途
+                    <select
+                      value={reconstructionGoal}
+                      onChange={(e) => setReconstructionGoal(e.target.value)}
+                      className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-900 focus:border-sky-500 focus:outline-none"
+                    >
+                      <option value="RESEARCH_BENCHMARK">科研基准与定量分析</option>
+                      <option value="PRINT_3D">3D 打印切片交付</option>
+                      <option value="TEACHING_MODEL">医学教学三维模型</option>
+                      <option value="PREOP_REFERENCE">择期术前规划参考</option>
+                    </select>
+                  </label>
+                </div>
+
+                <div className="grid grid-cols-2 gap-3">
+                  <label className="block space-y-1 text-xs font-medium text-slate-700">
+                    影像伪影 / 分割难点
+                    <select
+                      value={artifactRisk}
+                      onChange={(e) => setArtifactRisk(e.target.value)}
+                      className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-900 focus:border-sky-500 focus:outline-none"
+                    >
+                      <option value="NONE">无明显伪影</option>
+                      <option value="METAL">金属高亮伪影</option>
+                      <option value="MOTION">呼吸/运动伪影</option>
+                      <option value="LOW_CONTRAST">低对比度/薄皮质断裂</option>
+                    </select>
+                  </label>
+                  <label className="block space-y-1 text-xs font-medium text-slate-700">
+                    目标面数上限（tris）
                     <input
-                      value={surgicalGoal}
-                      onChange={(e) => setSurgicalGoal(e.target.value)}
-                      placeholder="如 内固定钢板塑形"
-                      className="w-full rounded-lg border border-slate-200 px-3 py-1.5 text-xs text-slate-900 focus:border-sky-500 focus:outline-none"
+                      type="number"
+                      min={10000}
+                      max={5000000}
+                      step={10000}
+                      value={targetMaxFaces}
+                      onChange={(e) => setTargetMaxFaces(e.target.value)}
+                      className="mono w-full rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs text-slate-900 focus:border-sky-500 focus:outline-none"
                     />
                   </label>
                 </div>
-                <div className="grid grid-cols-2 gap-3">
-                  <label className="block space-y-1 text-xs font-medium text-slate-700">
-                    病灶/解剖复杂度
-                    <select
-                      value={lesionComplexity}
-                      onChange={(e) => setLesionComplexity(e.target.value)}
-                      className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-900 focus:border-sky-500 focus:outline-none"
-                    >
-                      <option value="LOW">常规（LOW）</option>
-                      <option value="MODERATE">中等（MODERATE）</option>
-                      <option value="HIGH">高复杂度（HIGH）</option>
-                    </select>
-                  </label>
-                  <label className="block space-y-1 text-xs font-medium text-slate-700">
-                    骨质评估
-                    <select
-                      value={boneQuality}
-                      onChange={(e) => setBoneQuality(e.target.value)}
-                      className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-900 focus:border-sky-500 focus:outline-none"
-                    >
-                      <option value="NORMAL">正常</option>
-                      <option value="OSTEOPENIA">骨量减少</option>
-                      <option value="OSTEOPOROSIS">骨质疏松</option>
-                    </select>
-                  </label>
-                </div>
+
+                <label className="flex cursor-pointer items-center gap-2 rounded-lg border border-slate-200 bg-slate-50/60 px-3 py-2 text-xs text-slate-700">
+                  <input
+                    type="checkbox"
+                    checked={expectedWatertight}
+                    onChange={(e) => setExpectedWatertight(e.target.checked)}
+                    className="h-3.5 w-3.5 rounded border-slate-300 text-sky-600 focus:ring-sky-500"
+                  />
+                  <span>强制要求水密网格（non-watertight 将触发 BLOCK 阻断预警）</span>
+                </label>
               </div>
             ) : (
               <div className="space-y-3">
-                <div>
-                  <div className="mb-1.5 text-xs font-medium text-slate-700">
-                    即刻致命伤（单项否决 → Ⅰ级）
-                  </div>
-                  <div className="flex flex-wrap gap-2">
-                    {FATAL_INJURY_OPTIONS.map((opt) => {
-                      const active = fatalInjuries.includes(opt);
-                      return (
-                        <button
-                          key={opt}
-                          type="button"
-                          onClick={() =>
-                            setFatalInjuries((prev) =>
-                              prev.includes(opt) ? prev.filter((x) => x !== opt) : [...prev, opt],
-                            )
-                          }
-                          className={`rounded-full border px-2.5 py-1 text-[11px] font-medium transition-colors ${
-                            active
-                              ? "border-rose-300 bg-rose-50 text-rose-700"
-                              : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
-                          }`}
-                        >
-                          {opt}
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-                <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
-                  <label className="block space-y-1 text-xs font-medium text-slate-700">
-                    AVPU 意识
-                    <select
-                      value={avpu}
-                      onChange={(e) => setAvpu(e.target.value)}
-                      className="w-full rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-xs focus:border-sky-500 focus:outline-none"
-                    >
-                      <option value="A">A 清醒</option>
-                      <option value="V">V 呼应</option>
-                      <option value="P">P 痛应</option>
-                      <option value="U">U 无应</option>
-                    </select>
-                  </label>
-                  <label className="block space-y-1 text-xs font-medium text-slate-700">
-                    SBP (mmHg)
+                <label className="block space-y-1 text-xs font-medium text-slate-700">
+                  数据来源类型
+                  <select
+                    value={datasetSource}
+                    onChange={(e) => setDatasetSource(e.target.value)}
+                    className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-900 focus:border-sky-500 focus:outline-none"
+                  >
+                    <option value="PUBLIC_OPEN">公开基准数据集</option>
+                    <option value="DEID_INTERNAL">脱敏内部课题数据</option>
+                    <option value="SYNTHETIC">合成黄金体模</option>
+                  </select>
+                </label>
+
+                <div className="space-y-2">
+                  <label className="flex cursor-pointer items-center gap-2 rounded-lg border border-slate-200 bg-slate-50/60 px-3 py-2 text-xs text-slate-700">
                     <input
-                      type="number"
-                      value={sbpMmhg}
-                      onChange={(e) => setSbpMmhg(e.target.value)}
-                      placeholder="120"
-                      className="mono w-full rounded-lg border border-slate-200 px-2 py-1.5 text-xs focus:border-sky-500 focus:outline-none"
+                      type="checkbox"
+                      checked={hasGroundTruth}
+                      onChange={(e) => setHasGroundTruth(e.target.checked)}
+                      className="h-3.5 w-3.5 rounded border-slate-300 text-sky-600 focus:ring-sky-500"
                     />
+                    <span>具备专家参考掩码（GT），需核查 3D Dice/IoU 对比记录</span>
                   </label>
-                  <label className="block space-y-1 text-xs font-medium text-slate-700">
-                    HR (bpm)
+                  <label className="flex cursor-pointer items-center gap-2 rounded-lg border border-slate-200 bg-slate-50/60 px-3 py-2 text-xs text-slate-700">
                     <input
-                      type="number"
-                      value={hrBpm}
-                      onChange={(e) => setHrBpm(e.target.value)}
-                      placeholder="80"
-                      className="mono w-full rounded-lg border border-slate-200 px-2 py-1.5 text-xs focus:border-sky-500 focus:outline-none"
+                      type="checkbox"
+                      checked={requireDeidAudit}
+                      onChange={(e) => setRequireDeidAudit(e.target.checked)}
+                      className="h-3.5 w-3.5 rounded border-slate-300 text-sky-600 focus:ring-sky-500"
                     />
-                  </label>
-                  <label className="block space-y-1 text-xs font-medium text-slate-700">
-                    RR (次/分)
-                    <input
-                      type="number"
-                      value={rrBpm}
-                      onChange={(e) => setRrBpm(e.target.value)}
-                      placeholder="16"
-                      className="mono w-full rounded-lg border border-slate-200 px-2 py-1.5 text-xs focus:border-sky-500 focus:outline-none"
-                    />
+                    <span>要求校验 DICOM 脱敏报告（deid_report）留痕</span>
                   </label>
                 </div>
+
+                <label className="block space-y-1 text-xs font-medium text-slate-700">
+                  复现基线说明
+                  <input
+                    value={reproNote}
+                    onChange={(e) => setReproNote(e.target.value)}
+                    placeholder="如 冻结 ct_bone_recon v1 参数作为对照组"
+                    className="w-full rounded-lg border border-slate-200 px-3 py-1.5 text-xs text-slate-900 focus:border-sky-500 focus:outline-none"
+                  />
+                </label>
               </div>
             )}
 
             <label className="block space-y-1 text-xs font-medium text-slate-700">
-              临床分析结论（持久化留存，严禁明文 PHI）
+              核验与参数复核备注（持久化留存，严禁明文 PHI）
               <textarea
                 rows={3}
                 value={findings}
                 onChange={(e) => setFindings(e.target.value)}
-                placeholder="记录影像阅读关键所见、手术入路考量与需技师重点核查的区域..."
+                placeholder="记录去床残留、孔洞位置、阈值微调依据或交接说明..."
                 className="w-full rounded-lg border border-slate-200 px-3 py-2 text-xs text-slate-900 focus:border-sky-500 focus:outline-none"
               />
             </label>
@@ -552,29 +539,29 @@ export function ClinicalRecordDetailPage() {
                 generatePlanMutation.mutate();
               }}
             >
-              <Sparkles className="h-4 w-4" />
-              保存评估并生成规则参考建议
+              <ShieldCheck className="h-4 w-4" />
+              保存并执行质控预检
             </Button>
           </Card>
 
-          {/* Rule-Engine Reference Plan Card (Phase 5a will add LLM API left channel) */}
+          {/* Rule Engine QC Output Card */}
           <Card className="space-y-3 p-5">
             <div className="flex items-center justify-between gap-2">
-              <h3 className="m-0 text-[15px] font-semibold text-slate-900">规则引擎参考建议</h3>
-              <Badge variant={refPlan ? "success" : "neutral"}>
-                {refPlan ? "已持久化" : "待生成"}
+              <h3 className="m-0 text-[15px] font-semibold text-slate-900">离线质控预检结论</h3>
+              <Badge variant={refPlan ? gradeBadgeVariant(rulePlan?.severity_grade) : "neutral"}>
+                {rulePlan?.severity_grade ?? "待执行"}
               </Badge>
             </div>
 
             {!rulePlan ? (
               <div className="rounded-lg border border-dashed border-slate-200 bg-slate-50/70 px-4 py-6 text-center text-xs text-slate-400">
-                填写上方临床评估并点击「保存评估并生成规则参考建议」，结果将实时持久化入库（Phase 5a 将并行启用 LLM API 深度建议通道）。
+                点击「保存并执行质控预检」，系统将基于真实的体素间距、HU 有效性、水密性、面数与对比评测记录生成确定性检查结果。
               </div>
             ) : (
               <div className="space-y-3 text-xs">
                 <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-sky-50/80 px-3 py-2 ring-1 ring-inset ring-sky-200/70">
                   <span className="font-semibold text-sky-900">
-                    分级结论：{rulePlan.grade_label ?? rulePlan.severity_grade}
+                    判定：{rulePlan.grade_label ?? rulePlan.severity_grade}
                   </span>
                   <span className="mono text-[10px] text-sky-700">
                     {refPlan.generated_at ? new Date(refPlan.generated_at).toLocaleString() : ""}
@@ -589,7 +576,7 @@ export function ClinicalRecordDetailPage() {
                   <div className="space-y-1 rounded-lg border border-amber-200 bg-amber-50/80 p-3">
                     <div className="flex items-center gap-1.5 font-semibold text-amber-800">
                       <AlertTriangle className="h-3.5 w-3.5" />
-                      风险与质控预警
+                      质控预警与阻断项
                     </div>
                     <ul className="m-0 list-disc space-y-0.5 pl-4 text-amber-900">
                       {rulePlan.risk_flags.map((f, idx) => (
@@ -612,7 +599,7 @@ export function ClinicalRecordDetailPage() {
 
                 {rulePlan.action_items && rulePlan.action_items.length > 0 && (
                   <div>
-                    <div className="mb-1 font-semibold text-slate-800">建议核验与处置步骤</div>
+                    <div className="mb-1 font-semibold text-slate-800">建议排查与复核动作</div>
                     <ul className="m-0 list-disc space-y-0.5 pl-4 text-slate-600">
                       {rulePlan.action_items.map((a, idx) => (
                         <li key={idx}>{a}</li>
@@ -622,8 +609,8 @@ export function ClinicalRecordDetailPage() {
                 )}
 
                 <div className="flex items-center justify-between rounded-lg bg-slate-50 px-3 py-2 text-[11px] text-slate-500">
-                  <span>LLM 智能建议通道：预留接口（Phase 5a 启用）</span>
-                  <Badge variant="neutral">{refPlan.llm_status ?? "DISABLED"}</Badge>
+                  <span>执行方式：离线确定性规则引擎（零外部大模型依赖）</span>
+                  <Badge variant="neutral">RULE</Badge>
                 </div>
 
                 {refPlan.disclaimer && (

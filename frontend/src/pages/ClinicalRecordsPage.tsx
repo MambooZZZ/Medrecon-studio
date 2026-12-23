@@ -147,7 +147,7 @@ export function ClinicalRecordsPage() {
     setFormCategoryId(defaultCat?.id ?? "");
     setFormVolumeId("");
     setAnatomyRegion(defaultCat?.anatomy_region ?? "胸部骨骼");
-    setClinicalPurpose("术前三维规划");
+    setClinicalPurpose("科研重建与基准验证");
     setPriority("NORMAL");
     setFindings("");
     setFormError(null);
@@ -161,14 +161,14 @@ export function ClinicalRecordsPage() {
     <div className="mx-auto max-w-[1440px] space-y-5 px-6 py-6">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h1 className="m-0 text-xl font-bold tracking-tight text-slate-900">临床申请单与病历</h1>
+          <h1 className="m-0 text-xl font-bold tracking-tight text-slate-900">重建委托单与交付记录</h1>
           <p className="mt-1 text-sm text-slate-500">
-            发起三维重建申请、绑定脱敏患者与影像，进入一体化诊疗页完成评估与规则建议生成
+            发起三维重建委托、绑定脱敏受试者与影像，进入质控核验台完成参数预检与报告归档
           </p>
         </div>
         <Button variant="primary" size="md" onClick={openCreate}>
           <Plus className="h-4 w-4" />
-          发起申请单
+          发起委托单
         </Button>
       </div>
 
@@ -265,11 +265,11 @@ export function ClinicalRecordsPage() {
           <table className="w-full border-collapse text-left text-[13px]">
             <thead>
               <tr className="border-b border-slate-200/80 bg-slate-50/80 text-xs font-semibold text-slate-500">
-                <th className="px-4 py-3">申请单号</th>
+                <th className="px-4 py-3">委托单号</th>
                 <th className="px-4 py-3">优先级</th>
                 <th className="px-4 py-3">分类 / 部位</th>
-                <th className="px-4 py-3">临床目的</th>
-                <th className="px-4 py-3">脱敏患者 / 影像</th>
+                <th className="px-4 py-3">重建用途</th>
+                <th className="px-4 py-3">脱敏受试者 / 影像</th>
                 <th className="px-4 py-3">状态</th>
                 <th className="px-4 py-3">申请人</th>
                 <th className="px-4 py-3 text-right">操作</th>
@@ -288,8 +288,8 @@ export function ClinicalRecordsPage() {
                   <td colSpan={8}>
                     <EmptyState
                       icon={<ClipboardList className="h-5 w-5" />}
-                      title="暂无临床申请单"
-                      description="点击右上角「发起申请单」创建第一份临床三维重建申请。"
+                      title="暂无重建委托单"
+                      description="点击右上角「发起委托单」创建第一份三维重建任务委托。"
                     />
                   </td>
                 </tr>
@@ -319,7 +319,7 @@ export function ClinicalRecordsPage() {
                   </td>
                   <td className="px-4 py-3 text-slate-600">{r.clinical_purpose}</td>
                   <td className="px-4 py-3 text-xs text-slate-600">
-                    <div>{r.patient_alias ? `${r.patient_alias} (${r.patient_anon_code})` : "未绑定患者"}</div>
+                    <div>{r.patient_alias ? `${r.patient_alias} (${r.patient_anon_code})` : "未绑定受试者"}</div>
                     <div className="mono text-[11px] text-slate-400">
                       {r.volume_code ?? "未绑定影像"}
                     </div>
@@ -342,7 +342,7 @@ export function ClinicalRecordsPage() {
                     <Link to={`/clinical-records/${r.id}`}>
                       <Button variant="secondary" size="xs">
                         <Eye className="h-3.5 w-3.5" />
-                        进入诊疗
+                        质控核验
                       </Button>
                     </Link>
                   </td>
@@ -357,8 +357,8 @@ export function ClinicalRecordsPage() {
       <Modal
         open={createOpen}
         onClose={() => setCreateOpen(false)}
-        title="发起临床重建申请单"
-        description="提交后可在一体化诊疗页绑定病例/主 Run 并生成规则参考建议。"
+        title="发起三维重建委托单"
+        description="提交后可在质控核验台绑定影像病例/主 Run 并执行离线质控预检。"
         maxWidthClass="max-w-xl"
         footer={
           <div className="flex justify-end gap-2">
@@ -389,7 +389,7 @@ export function ClinicalRecordsPage() {
 
           <div className="grid grid-cols-2 gap-3">
             <label className="block space-y-1 text-xs font-medium text-slate-700">
-              所属科室项目
+              所属项目空间
               <select
                 value={formProjectId}
                 onChange={(e) => {
@@ -409,7 +409,7 @@ export function ClinicalRecordsPage() {
             </label>
 
             <label className="block space-y-1 text-xs font-medium text-slate-700">
-              临床分类
+              部位分类
               <select
                 value={formCategoryId}
                 onChange={(e) => {
@@ -432,7 +432,7 @@ export function ClinicalRecordsPage() {
 
           <div className="grid grid-cols-2 gap-3">
             <label className="block space-y-1 text-xs font-medium text-slate-700">
-              关联脱敏患者（可选）
+              关联脱敏受试者（可选）
               <select
                 value={formPatientId}
                 onChange={(e) => setFormPatientId(e.target.value)}
@@ -475,11 +475,11 @@ export function ClinicalRecordsPage() {
               />
             </label>
             <label className="block space-y-1 text-xs font-medium text-slate-700">
-              临床目的 *
+              重建用途 *
               <input
                 value={clinicalPurpose}
                 onChange={(e) => setClinicalPurpose(e.target.value)}
-                placeholder="术前规划/3D打印/教学"
+                placeholder="科研基准/3D打印/教学/术前参考"
                 className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 focus:border-sky-500 focus:outline-none"
               />
             </label>
@@ -502,7 +502,7 @@ export function ClinicalRecordsPage() {
               rows={3}
               value={findings}
               onChange={(e) => setFindings(e.target.value)}
-              placeholder="描述重点关注的骨折位置、结节区域或术前规划需求..."
+              placeholder="描述目标区域、3D 打印或定量对比要求、伪影注意点..."
               className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 focus:border-sky-500 focus:outline-none"
             />
           </label>

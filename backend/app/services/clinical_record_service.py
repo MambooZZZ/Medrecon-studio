@@ -13,6 +13,8 @@ from sqlalchemy.orm import Session
 
 from app.core.errors import AppError
 from app.models.clinical import ClinicalCategory, ClinicalRecord, Patient, Project
+from app.models.artifact import Artifact
+from app.models.evaluation import EvaluationComparison
 from app.models.pipeline import NodeExecution, PipelineRun
 from app.models.user import User
 from app.models.volume import Volume
@@ -325,7 +327,7 @@ def get_clinical_record_detail(
         raise AppError(
             status_code=status.HTTP_404_NOT_FOUND,
             code="CLINICAL_RECORD_NOT_FOUND",
-            message="未找到指定的临床申请单/病历记录",
+            message="未找到指定的重建委托单/交付记录",
         )
     ensure_project_access(
         db,
@@ -388,7 +390,7 @@ def update_clinical_record(
         raise AppError(
             status_code=status.HTTP_404_NOT_FOUND,
             code="CLINICAL_RECORD_NOT_FOUND",
-            message="未找到指定的临床申请单/病历记录",
+            message="未找到指定的重建委托单/交付记录",
         )
     ensure_project_access(
         db,
@@ -523,7 +525,7 @@ def generate_clinical_plan(
         raise AppError(
             status_code=status.HTTP_404_NOT_FOUND,
             code="CLINICAL_RECORD_NOT_FOUND",
-            message="未找到指定的临床申请单/病历记录",
+            message="未找到指定的重建委托单/交付记录",
         )
     ensure_project_access(
         db,
@@ -543,17 +545,35 @@ def generate_clinical_plan(
     volume = db.get(Volume, record.volume_id) if record.volume_id else None
     primary_run = db.get(PipelineRun, record.primary_run_id) if record.primary_run_id else None
     node_executions: list[NodeExecution] = []
+    node_executions: list[NodeExecution] | None = None
+    evaluation_count = 0
     if primary_run is not None:
         node_executions = list(
             db.execute(
-                select(NodeExecution).where(
+                select(NodeExecution)
+                .where(
                     NodeExecution.run_id == primary_run.id,
                     NodeExecution.status == "SUCCEEDED",
                 )
+                .order_by(NodeExecution.finished_at.asc().nulls_first(), NodeExecution.id.asc())
             )
             .scalars()
             .all()
         )
+        run_art_ids = list(
+            db.execute(select(Artifact.id).where(Artifact.run_id == primary_run.id)).scalars().all()
+        )
+        if run_art_ids:
+            evaluation_count = int(
+                db.execute(
+                    select(func.count(EvaluationComparison.id)).where(
+                        or_(
+                            EvaluationComparison.baseline_artifact_id.in_(run_art_ids),
+                            EvaluationComparison.candidate_artifact_id.in_(run_art_ids),
+                        )
+                    )
+                ).scalar_one()
+            )
 
     plan = build_rule_reference_plan(
         record,
@@ -561,6 +581,7 @@ def generate_clinical_plan(
         volume=volume,
         primary_run=primary_run,
         node_executions=node_executions,
+        evaluation_count=evaluation_count,
         scale_type_override=payload.scale_type,
     )
     record.reference_plan = plan
@@ -601,7 +622,7 @@ def soft_delete_clinical_record(
         raise AppError(
             status_code=status.HTTP_404_NOT_FOUND,
             code="CLINICAL_RECORD_NOT_FOUND",
-            message="未找到指定的临床申请单/病历记录",
+            message="未找到指定的重建委托单/交付记录",
         )
     ensure_project_access(
         db,
@@ -615,7 +636,7 @@ def soft_delete_clinical_record(
         raise AppError(
             status_code=status.HTTP_403_FORBIDDEN,
             code="FORBIDDEN",
-            message="仅管理员或申请发起人可删除该临床记录",
+            message="仅管理员或委托发起人可删除该记录",
         )
     record.deleted_at = datetime.now(UTC)
     record_audit_log(

@@ -28,9 +28,9 @@ import { Modal } from "../components/ui/Modal";
 
 const GENDER_LABELS: Record<string, string> = { M: "男", F: "女", U: "未注明" };
 const CARE_STATUS_LABELS: Record<string, string> = {
-  ACTIVE: "评估中",
+  ACTIVE: "处理中",
   COMPLETED: "已完成",
-  DISCHARGED: "已出院",
+  DISCHARGED: "已归档",
 };
 
 export function PatientsPage() {
@@ -72,7 +72,7 @@ export function PatientsPage() {
           },
         },
       });
-      if (error || !data) throw new Error(extractErrorMessage(error, "加载患者列表失败"));
+      if (error || !data) throw new Error(extractErrorMessage(error, "加载脱敏受试者列表失败"));
       return data;
     },
   });
@@ -84,7 +84,7 @@ export function PatientsPage() {
       const { data, error } = await apiClient.GET("/api/v1/patients/{patient_id}", {
         params: { path: { patient_id: detailId! } },
       });
-      if (error || !data) throw new Error(extractErrorMessage(error, "加载患者详情失败"));
+      if (error || !data) throw new Error(extractErrorMessage(error, "加载受试者详情失败"));
       return data;
     },
   });
@@ -179,14 +179,14 @@ export function PatientsPage() {
     <div className="mx-auto max-w-[1400px] space-y-5 px-6 py-6">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h1 className="m-0 text-xl font-bold tracking-tight text-slate-900">脱敏患者档案</h1>
+          <h1 className="m-0 text-xl font-bold tracking-tight text-slate-900">脱敏受试者 / 病例主体</h1>
           <p className="mt-1 text-sm text-slate-500">
-            统一管理匿名编号与诊疗状态，系统自动拦截疑似明文身份证号与手机号输入
+            统一管理匿名编号与档案状态；后端正则拦截身份证/手机号格式，姓名与住址须人工严格脱敏
           </p>
         </div>
         <Button variant="primary" size="md" onClick={openCreate}>
           <Plus className="h-4 w-4" />
-          新增患者
+          新增主体
         </Button>
       </div>
 
@@ -225,9 +225,9 @@ export function PatientsPage() {
               className="rounded-lg border border-slate-200 bg-slate-50/70 px-2.5 py-1.5 text-xs text-slate-700 focus:border-sky-500 focus:bg-white focus:outline-none"
             >
               <option value="">全部状态</option>
-              <option value="ACTIVE">评估中</option>
+              <option value="ACTIVE">处理中</option>
               <option value="COMPLETED">已完成</option>
-              <option value="DISCHARGED">已出院</option>
+              <option value="DISCHARGED">已归档</option>
             </select>
             <Button type="submit" variant="secondary" size="xs">
               查询
@@ -259,7 +259,7 @@ export function PatientsPage() {
                 <th className="px-4 py-3">显示代称</th>
                 <th className="px-4 py-3">所属项目</th>
                 <th className="px-4 py-3">性别 / 年龄段</th>
-                <th className="px-4 py-3">诊疗状态</th>
+                <th className="px-4 py-3">档案状态</th>
                 <th className="px-4 py-3">关联影像 / 申请</th>
                 <th className="px-4 py-3 text-right">操作</th>
               </tr>
@@ -268,7 +268,7 @@ export function PatientsPage() {
               {patientsQuery.isLoading && (
                 <tr>
                   <td colSpan={7} className="px-4 py-10 text-center text-sm text-slate-400">
-                    正在加载患者档案...
+                    正在加载受试者档案...
                   </td>
                 </tr>
               )}
@@ -277,8 +277,8 @@ export function PatientsPage() {
                   <td colSpan={7}>
                     <EmptyState
                       icon={<UserRound className="h-5 w-5" />}
-                      title="暂无脱敏患者档案"
-                      description="点击右上角「新增患者」建立匿名档案（请勿录入真实姓名、身份证号或手机号）。"
+                      title="暂无脱敏受试者档案"
+                      description="点击右上角「新增主体」建立匿名档案（严禁录入真实姓名、身份证号或手机号）。"
                     />
                   </td>
                 </tr>
@@ -365,8 +365,8 @@ export function PatientsPage() {
       <Modal
         open={modalOpen}
         onClose={() => setModalOpen(false)}
-        title={editing ? "编辑脱敏患者档案" : "新增脱敏患者档案"}
-        description="严格合规：严禁录入真实姓名、18 位身份证号或 11 位手机号。"
+        title={editing ? "编辑脱敏受试者档案" : "新增脱敏受试者档案"}
+        description="严格合规：严禁录入真实姓名、住址、18 位身份证号或 11 位手机号。"
         footer={
           <div className="flex justify-end gap-2">
             <Button variant="secondary" size="sm" onClick={() => setModalOpen(false)}>
@@ -389,7 +389,7 @@ export function PatientsPage() {
         <div className="space-y-4">
           <div className="flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">
             <ShieldAlert className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-            <span>请仅填写匿名编号（如 PAT-2026-001）与脱敏代称（如 患者-A01）。</span>
+            <span>请仅填写匿名编号（如 SUBJ-2026-001）与脱敏代称（如 样本-A01）。</span>
           </div>
           {formError && (
             <div className="flex items-center gap-2 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700">
@@ -400,7 +400,7 @@ export function PatientsPage() {
 
           {!editing && (
             <label className="block space-y-1 text-xs font-medium text-slate-700">
-              所属科室项目
+              所属项目空间
               <select
                 value={formProjectId}
                 onChange={(e) => setFormProjectId(e.target.value)}
@@ -461,26 +461,26 @@ export function PatientsPage() {
               />
             </label>
             <label className="block space-y-1 text-xs font-medium text-slate-700">
-              诊疗状态
+              档案状态
               <select
                 value={careStatus}
                 onChange={(e) => setCareStatus(e.target.value as PatientCreate["care_status"])}
                 className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 focus:border-sky-500 focus:outline-none"
               >
-                <option value="ACTIVE">评估中</option>
+                <option value="ACTIVE">处理中</option>
                 <option value="COMPLETED">已完成</option>
-                <option value="DISCHARGED">已出院</option>
+                <option value="DISCHARGED">已归档</option>
               </select>
             </label>
           </div>
 
           <label className="block space-y-1 text-xs font-medium text-slate-700">
-            脱敏临床备注
+            脱敏样本备注
             <textarea
               rows={3}
               value={notes}
               onChange={(e) => setNotes(e.target.value)}
-              placeholder="可填写主诉部位或脱敏随访提示（严禁身份证/手机号）"
+              placeholder="可填写采集批次或脱敏备注（严禁真实姓名/住址/身份证/手机号）"
               className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 focus:border-sky-500 focus:outline-none"
             />
           </label>
@@ -494,7 +494,7 @@ export function PatientsPage() {
         title={
           detailQuery.data
             ? `${detailQuery.data.display_alias}（${detailQuery.data.anon_code}）`
-            : "患者档案详情"
+            : "受试者档案详情"
         }
         maxWidthClass="max-w-2xl"
       >
@@ -536,7 +536,7 @@ export function PatientsPage() {
               </p>
             )}
             <div>
-              <h4 className="mb-2 text-xs font-semibold text-slate-700">关联临床申请单</h4>
+              <h4 className="mb-2 text-xs font-semibold text-slate-700">关联重建委托单</h4>
               {(detailQuery.data.clinical_records?.length ?? 0) === 0 ? (
                 <div className="text-xs text-slate-400">暂无关联申请单</div>
               ) : (
@@ -584,8 +584,8 @@ export function PatientsPage() {
 
       <ConfirmDialog
         open={Boolean(deleteTarget)}
-        title="确认删除脱敏患者档案"
-        description={`将软删除患者「${deleteTarget?.display_alias ?? ""}（${deleteTarget?.anon_code ?? ""}）」。`}
+        title="确认删除脱敏受试者档案"
+        description={`将软删除主体「${deleteTarget?.display_alias ?? ""}（${deleteTarget?.anon_code ?? ""}）」。`}
         confirmLabel="确认删除"
         danger
         loading={deleteMutation.isPending}

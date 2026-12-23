@@ -26,8 +26,8 @@ import { Modal } from "../components/ui/Modal";
 const ROLE_LABELS: Record<string, string> = {
   ADMIN: "管理员",
   RESEARCHER: "重建技师",
-  REVIEWER: "质控医师",
-  CLINICIAN: "临床医师",
+  REVIEWER: "质控审阅员",
+  CLINICIAN: "需求发起方",
 };
 
 export function AdminUsersPage() {
@@ -192,8 +192,8 @@ export function AdminUsersPage() {
               <option value="">全部角色</option>
               <option value="ADMIN">管理员</option>
               <option value="RESEARCHER">重建技师</option>
-              <option value="REVIEWER">质控医师</option>
-              <option value="CLINICIAN">临床医师</option>
+              <option value="REVIEWER">质控审阅员</option>
+              <option value="CLINICIAN">需求发起方</option>
             </select>
 
             <select
@@ -430,8 +430,8 @@ export function AdminUsersPage() {
               className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm focus:border-sky-500 focus:outline-none"
             >
               <option value="RESEARCHER">重建技师（上传/编排/重建/对比）</option>
-              <option value="REVIEWER">质控医师（核验阅片/截图/提单）</option>
-              <option value="CLINICIAN">临床医师（患者建档/申请单/评估）</option>
+              <option value="REVIEWER">质控审阅员（核验阅片/截图/审阅）</option>
+              <option value="CLINICIAN">需求发起方（主体建档/委托单/查看）</option>
               <option value="ADMIN">管理员（全部权限）</option>
             </select>
           </div>

@@ -1,6 +1,6 @@
-# MedRecon Studio — 部署、运维与排障手册（v3.0）
+# MedRecon Studio — 部署、运维与排障手册（v3.2 · 定位 A 收束版）
 
-> 本文档覆盖开发混合模式、全栈生产 Docker Compose 一键部署、环境变量清单、扩容演练、日常运维与高频故障排查。
+> 本文档覆盖当前已落地的开发混合模式、环境变量清单、配置一致性说明、计划中的生产 Docker Compose / Nginx 方案与高频故障排查。
 
 ---
 
@@ -17,28 +17,29 @@
 
 ## 2. 环境变量清单（`.env`，严禁提交 Git）
 
-对照 `.env.example` 配置：
+对照 `.env.example` 与 `backend/app/core/config.py` 配置：
 
 | 变量名 | 示例值 | 说明 |
 | :--- | :--- | :--- |
 | `DATABASE_URL` | `postgresql+psycopg://medrecon:medrecon@localhost:5432/medrecon` | 宿主机后端连接串（容器内主机名为 `postgres`） |
 | `TEST_DATABASE_URL` | `postgresql+psycopg://medrecon:medrecon@localhost:5432/medrecon_test` | 独立集成测试库，绝不污染开发库 |
-| `REDIS_URL` | `redis://localhost:6379/0` | Celery Broker 与节流/限流键（容器内 `redis`） |
-| `STORAGE_ROOT` | `E:/Projects/Medrecon-studio/data`（容器内 `/data`） | 共享文件存储根目录，数据库仅存相对路径 |
+| `REDIS_URL` | `redis://localhost:6379/0` | Celery Broker 与节流/限流键（容器内主机名为 `redis`） |
+| `STORAGE_ROOT` | `./data/storage`（容器内 `/data`） | **重要**：必须与 `deploy/docker-compose.dev.yml` 的挂载源 `../data/storage:/data` 保持指向同一物理目录（旧文档曾误写为 `E:/Projects/Medrecon-studio/data`） |
 | `JWT_SECRET` | `<至少 32 字节随机串>` | JWT 签名密钥（生产环境必须更换） |
 | `DEID_SALT` | `<至少 32 字节随机串>` | DICOM `PatientID` 加盐 HMAC 与日期偏移种子 |
 | `INIT_ADMIN_USERNAME` / `INIT_ADMIN_PASSWORD` | `admin` / `<强密码>` | `scripts/seed_users.py` 初始化管理员凭据 |
 | `HOST_UID` / `HOST_GID` | `1000` / `1000` | Linux/WSL2 宿主机挂载权限对齐（非 root `appuser`） |
-| `EXT_AI_BASE_URL` / `EXT_AI_API_KEY` | 留空（可选） | v2.0 外部 AI/LLM 插件服务配置，未配置时自动走内置规则引擎 |
+| `EXT_AI_BASE_URL` / `EXT_AI_API_KEY`（v2.0 预留，当前 `config.py` 未读取） | 留空 | 可选外部推理插件预留（定位 A 主流程为 100% 离线确定性算子与质控规则，不依赖外部 LLM） |
 
 ---
 
-## 3. 日常开发混合模式启动（Windows 宿主机 + Docker 基础设施与双 Worker）
+## 3. 日常开发混合模式启动（当前已验证）
 
 1. **启动基础设施与双 Worker 容器**：
    ```powershell
    docker compose -f deploy/docker-compose.dev.yml up -d --build
    ```
+   > 说明：`deploy/docker-compose.dev.yml` 当前以只读方式挂载 `../engine:/app/engine:ro`、`../backend:/app/backend:ro` 并设置 `PYTHONPATH=/app/engine:/app/backend`，源码修改后只需重启容器即可生效。
 2. **执行数据库迁移与幂等种子初始化**：
    ```powershell
    Set-Location backend
@@ -65,28 +66,24 @@
 
 ---
 
-## 4. 全栈生产级一键部署（`deploy/docker-compose.yml`）
+## 4. 全栈生产级一键部署（Phase B 待落地）
 
-生产编排包含 6 个服务：`nginx`（`:80` 静态站 + `/api/` 反代）、`api`（FastAPI + Uvicorn）、`worker_default`（`q_default`）、`worker_compute`（`q_compute -c 1`）、`postgres`（PG 16）、`redis`（Redis 7）。
+> **当前状态说明**：仓库 `deploy/` 目录目前仅包含 `docker-compose.dev.yml`、`Dockerfile.backend`、`Dockerfile.worker`；以下 `deploy/docker-compose.yml` 与 `deploy/nginx/default.conf` 为 Phase B 计划交付物，尚未创建。
 
-### Nginx 关键防踩坑配置（`deploy/nginx/default.conf`）
+目标拓扑包含 6 个服务：`nginx`（`:80` 静态站 + `/api/` 反代）、`api`（FastAPI + Uvicorn）、`worker_default`（`q_default`）、`worker_compute`（`q_compute -c 1`）、`postgres`（PG 16）、`redis`（Redis 7）。
+
+### Nginx 关键防踩坑配置（待写入 `deploy/nginx/default.conf`）
 ```nginx
 client_max_body_size 512m;      # 防止上传 CTChest / DICOM Zip 触发 413
 proxy_request_buffering off;    # 大文件流式透传，不爆 Nginx 临时盘
 proxy_read_timeout 300s;        # 兼容大文件流式下载与同步报告生成
 ```
 
-### 一键启动与横向扩容演示（答辩常用命令）
+### 横向扩容与故障隔离演练命令（生产 Compose 落地后执行）
 ```powershell
-# 1. 全栈构建并后台启动
 docker compose -f deploy/docker-compose.yml up -d --build
-
-# 2. 现场演示横向扩容计算节点（并发加速双分支 DAG 与批量跑批）
 docker compose -f deploy/docker-compose.yml up -d --scale worker_compute=2
-
-# 3. 现场演示故障隔离（停掉计算节点，验证 API 与调度控制面完全不受影响，运维看板可见队列积压）
 docker compose -f deploy/docker-compose.yml stop worker_compute
-# 恢复计算节点
 docker compose -f deploy/docker-compose.yml start worker_compute
 ```
 
@@ -99,10 +96,8 @@ docker compose -f deploy/docker-compose.yml start worker_compute
    - `${STORAGE_ROOT}/volumes/`、`runs/`、`reports/`、`attachments/`：受数据库引用，**v1 严禁手工直接删文件**（否则命中历史缓存或查看旧病例时文件缺失）。
 2. **日常备份**：
    ```bash
-   # 备份 PostgreSQL 数据库
    docker exec medrecon-postgres pg_dump -U medrecon -Fc medrecon > backup_$(date +%Y%m%d).dump
-   # 备份共享存储目录
-   tar -czf storage_$(date +%Y%m%d).tar.gz ./data/volumes ./data/runs ./data/reports ./data/attachments
+   tar -czf storage_$(date +%Y%m%d).tar.gz ./data/storage/volumes ./data/storage/runs ./data/storage/reports
    ```
 
 ---
@@ -111,10 +106,10 @@ docker compose -f deploy/docker-compose.yml start worker_compute
 
 | 现象 | 常见原因 | 解决方案 |
 | :--- | :--- | :--- |
-| 构建镜像报 `auth.docker.io` 超时 | BuildKit 并发拉取基础镜像超时 | 先手动 `docker pull python:3.12-slim` 再 `docker compose up -d --build` |
-| 生产环境上传大文件报 `413` | Nginx 默认 `client_max_body_size` 仅 1 MB | 检查 `deploy/nginx/default.conf` 已设 `512m` 并重载 Nginx |
+| 构建镜像报 `auth.docker.io` / PyPI 超时 | BuildKit 并发拉取或容器内无法访问外网 PyPI | 先手动 `docker pull python:3.12-slim`；开发期依赖已在镜像中就绪时利用 `docker-compose.dev.yml` 源码挂载 |
+| 宿主机 API 看不到 Worker 写出的文件 | `.env` 中 `STORAGE_ROOT` 与 `../data/storage:/data` 不一致 | 统一设 `STORAGE_ROOT=./data/storage` 并重启 API 与 Worker |
+| 生产环境上传大文件报 `413` | Nginx 默认 `client_max_body_size` 仅 1 MB | 在 `deploy/nginx/default.conf` 中设为 `512m` 并重载 Nginx |
 | WSL2 挂载目录报 `PermissionError` | 容器以 `root` 写出目录导致宿主机普通用户无权写 | 确认 `.env` 已配置 `HOST_UID=1000`/`HOST_GID=1000` 且容器运行 `appuser` |
-| Worker 改完代码没生效 | Docker Worker 镜像未重建或未开启轮询监控 | 生产/源码变动涉及依赖时执行 `docker compose up -d --build worker_default worker_compute` |
 | 并发执行报 PostgreSQL 死锁 | 事务行锁顺序不一致 | 严格遵守全局锁序：**始终先锁 `pipeline_runs`，再锁 `node_executions`** |
 | NiiVue 看不到红色掩码或 2D 切片布满白线 | NiiVue 0.46 API 误用 | 确认掩码调用 `nv.volumes[i].setColormapLabel(cmap)` 且设 `setMeshThicknessOn2D(2.0)` 与 `setRadiologicalConvention(true)` |
 | 3D Slicer 打开 STL 与 CT 翻转 180° | 缺少 `SPACE=RAS` 80 字节头 | 确认经 `export_stl_ras` 导出，前 80 字节含 `MedRecon binary STL SPACE=RAS` 且不以 `solid` 开头 |

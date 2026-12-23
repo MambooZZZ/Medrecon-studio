@@ -235,6 +235,26 @@
     2. `clinician` 登录确认侧栏隐藏「重建工坊」与「系统治理」、直访 `/workbench` 呈现 `403 · 无权访问`、项目列表不含 `cardio_priv`；`/patients` 输入手机号被 `400 PHI_INPUT_REJECTED` 拦截后建档 `PAT-E2E-001`；`/clinical-records` 发起加急申请单 `CR-20261221-92B0`。
     3. `researcher` 登录工作台待办置顶看到加急 `CR-20261221-92B0`，顶栏项目切换器实时可见并验证切换 `胸外私有课题` 时 `授权病例总数` 从 `2 → 0 → 2` 联动更新；进入一体化诊疗页绑定 `CT-F29D4D64-80A3` 与 `Run 70235e84`，NiiVue 2D/3D 叠图正常；切换「创伤急救 Ⅰ~Ⅴ 级」勾选「张力性气胸」保存生成规则参考建议（`Ⅰ级 · 濒危/即刻致命伤（单项否决）`、`DISABLED`、强制免责声明），刷新页面后模型与参考建议均完整持久化。
 
+## 2026-12-23 · 定位 A 收束：重构质控预检引擎与清理场景-能力错位
+
+- **任务**：用户确认系统采用 **定位 A（影像后处理 / 医工科研团队的可复现三维重建与质控工作台）**，排查全仓类似 `clinical_rule_engine.py`（创伤急救抢救量表）的场景与工具能力错位问题，梳理并修改代码、测试与全套工程文档。
+- **提示词要点**：确认定位 A → 梳理文档调整清单与 `clinical_rule_engine.py` 改造方案 → 找出并修改全仓同类错位问题。
+- **产出**：
+  - **后端规则引擎与业务口径（零迁移、零改 `engine/`）**：重构 `backend/app/services/clinical_rule_engine.py` 为 **`recon_qc_precheck`（交付质控预检：`PASS/WARN/BLOCK`）+ `benchmark_protocol`（科研复现预检：`READY/PARTIAL/INCOMPLETE`）**（兼容旧 `trauma_triage` / `thoracic_bone_preop` 记录并自动规范提示）；更新 `schemas/clinical.py`、`services/clinical_record_service.py`（传入 `evaluation_count` 与确定性排序 `node_executions`）、`services/category_service.py`、`services/report_builder.py`、`models/clinical.py` 注释、`scripts/seed_users.py` 及 `backend/tests/test_phase4b_clinical_platform.py`。
+  - **前端页面与布局**：重构 `ClinicalRecordDetailPage.tsx` 为重建交付与质控核验台（双预检模式，移除急救生命体征/LLM 占位）；更新 `PatientsPage.tsx`（「脱敏受试者 / 档案状态：处理中/已完成/已归档」，保留旧 `DISCHARGED` 枚举零迁移）、`ClinicalRecordsPage.tsx`、`DashboardPage.tsx`、`LoginPage.tsx`（顺带修复移动端 `v1.0-Core` 版本残留）、`SidebarLayout.tsx`、`ProtectedRoute.tsx`、`AdminUsersPage.tsx`、`AdminCategoriesPage.tsx`。
+  - **文档与口径一致性修复**：更新 `README.md`、`docs/srs.md`（v2.2）、`docs/architecture.md`（v3.2）、`docs/api-contract.md`、`docs/ui-ux-design-spec.md`、`docs/test-plan.md`、`docs/deployment-and-ops.md`（修复 `STORAGE_ROOT` 路径错位并标注生产 Compose/Nginx 待落地）、`docs/defense-qa.md`（补定位 A 取舍反思 Q2、代码行数口径、两组缓存实测场景、`StorageBackend` 真实边界）及 `docs/adr/006` 定位 A 收束补充。
+- **发现的问题**：
+  1. 原 `clinical_rule_engine.py` 含 `trauma_triage`（张力性气胸 → 建立双通路静脉补液/抢救通道），与离线 3D 重建工具能力严重错位；
+  2. `patients` 展示「已出院」、分类描述含「椎弓根置钉/内固定创伤评估」、多处页面与文档残留「辅助诊疗/病历/医院 OA/浮窗私聊/`pgvector` RAG/外部 LLM 方案」等超范围或错位表述；
+  3. 同步检出文档与代码漂移：`README` 版本/表数（19 vs 24 vs 实际 13）、`STORAGE_ROOT` 路径不一致、`LoginPage` 移动端 `v1.0-Core` 残留。
+- **修正**：保持全部数据库表结构、枚举字面量（`CLINICIAN`、`DISCHARGED`）与 `engine/` 内核零破坏；将前后端可见文案、预检规则、测试与文档全部收束至定位 A，诚实区分已落地与 Phase B / v2.0 边界。
+- **测试证据**：
+  - 离线规则引擎与 Schema 断言脚本：覆盖 `recon_qc_precheck`（`PASS`/`BLOCK`、非水密/层厚/各向异性/体积偏差/面数上限）、`benchmark_protocol`（`READY`/`PARTIAL`/`INCOMPLETE`）、旧 `trauma_triage` 记录自动规范无抢救文案、`GeneratePlanRequest` 拒绝 `trauma_triage` 与预置分类描述校验，全部通过。
+  - `openapi-typescript`（离线导出 `app.openapi()` → `frontend/src/api/schema.d.ts`）+ `npm run typecheck` + `npm run build`：退出码 `0`（生成 `dist/assets/index-Ct54uBM0.js`、`index-D_U_u-as.css`）。
+  - `pytest backend/tests -v`（启动 Docker PG/Redis 后实测）：首次捕获 `clinical_record_service.py` 中 `node_executions` 使用 `finished_at.asc().nulls_last()` 导致 `finished_at=None` 的旧节点覆盖最新节点，已修正为 `nulls_first()`；另 `test_phase4a_integration.py::test_tc_c05` 旧免责声明断言同步更新为「不构成医疗器械诊断或临床治疗决策」。复跑后 `30 passed` + `test_tc_c05` 单测 `1 passed`（合计 **31/31 全绿**）。
+  - 启动混合环境（FastAPI `:8000` + Vite `:5173`）委托浏览器子代理进行全页面巡检预览。
+  - `git diff` 核查：未改动 `0001_initial_schema.py`、`0002_clinical_archive_and_projects.py` 及 `engine/medrecon_engine/`。
+
 
 ## 2026-12-23 · 文档口径对齐与一致性修复
 

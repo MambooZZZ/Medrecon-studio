@@ -34,3 +34,13 @@
 - **零破坏第 1~3 周成果**：`0001_initial_schema.py` 不可修改；不传 `project_id` 时自动归入预置 `default (SHARED)` 项目；Week 1–3 全部 `pytest`（`engine/tests` 21 项 + `backend/tests` 20 项）与前端构建必须保持全绿。
 - **`engine/` 保持纯净**：所有新增业务实体全部收敛在 `backend/`，绝不反向污染 `medrecon-engine`。
 - **分期迭代交付**：先完成 `v1.0-Core` 收尾（取消/重跑、GT 对比、血缘、离线报告、DICOM 脱敏、审计与用户管理），再分阶段落地 `v1.0-Full`（Phase A 患者/项目/临床档案与统计看板 → Phase B 质控审阅/会诊讨论/Word 导出/批量/回收站与运维面板），严控每周验收门禁。
+
+---
+
+## 补充修订（2026-12-23 · 定位 A 收束）
+
+> 在完成 Phase 4b 复盘后确认：原规划参考医院辅助诊断平台时引入了部分**与三维重建工具能力错位**的业务元素（如创伤急救 Ⅰ~Ⅴ 级抢救分诊量表、患者“已出院”住院态、全站 1v1 私聊/群聊浮窗、`pgvector` RAG 知识库、公告栏、个人收藏及外部 LLM 诊疗建议）。现正式收束至 **定位 A（影像后处理 / 医工科研团队的可复现三维重建与质控工作台）**：
+> 1. 保留已验收的核心底座、4 角色层级 RBAC（`CLINICIAN` 界面定位为「需求发起方」）、项目白名单隔离、委托单与两道质控门禁；
+> 2. 将 `clinical_rule_engine.py` 的 `trauma_triage` 急救分诊重构为基于真实影像/网格/脱敏/评测指标的 **`recon_qc_precheck`（交付质控预检）+ `benchmark_protocol`（科研复现预检）**；
+> 3. 将 `patients.care_status` 的展示语义收束为「处理中 / 已完成 / 已归档」（保留数据库枚举 `ACTIVE / COMPLETED / DISCHARGED` 兼容历史数据，零新迁移）；
+> 4. 延后全站 IM 私聊浮窗、LLM 诊疗方案、`pgvector` RAG、公告栏、收藏与模型库等 v2.0 外围项，集中资源推进 Phase B 门禁一/二、生产 Compose/Nginx 与 CI。

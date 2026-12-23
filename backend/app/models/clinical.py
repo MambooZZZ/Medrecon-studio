@@ -1,4 +1,4 @@
-"""Domain II ORM models: projects, whitelist members, patients, categories, clinical records."""
+"""Domain II ORM models: projects, whitelist members, de-identified subjects, categories, reconstruction records."""
 
 from __future__ import annotations
 
@@ -73,7 +73,7 @@ class Patient(Base):
     display_alias: Mapped[str] = mapped_column(String(64), nullable=False)
     gender: Mapped[str] = mapped_column(String(8), nullable=False, default="U")  # M | F | U
     age_group: Mapped[str | None] = mapped_column(String(32), nullable=True)
-    care_status: Mapped[str] = mapped_column(String(32), nullable=False, default="ACTIVE")  # ACTIVE | COMPLETED | DISCHARGED
+    care_status: Mapped[str] = mapped_column(String(32), nullable=False, default="ACTIVE")  # ACTIVE(处理中) | COMPLETED(已完成) | DISCHARGED(已归档, 兼容旧枚举)
     notes: Mapped[str | None] = mapped_column(Text, nullable=True)
     created_by: Mapped[uuid.UUID | None] = mapped_column(Uuid, ForeignKey("users.id"), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=utcnow)

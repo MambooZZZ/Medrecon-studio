@@ -9,8 +9,8 @@ import { useAuth } from "./AuthContext";
 const ROLE_LABELS: Record<string, string> = {
   ADMIN: "管理员",
   RESEARCHER: "重建技师",
-  REVIEWER: "质控医师",
-  CLINICIAN: "临床医师",
+  REVIEWER: "质控审阅员",
+  CLINICIAN: "需求发起方",
 };
 
 interface ProtectedRouteProps {
@@ -55,7 +55,7 @@ export function ProtectedRoute({ children, allowedRoles }: ProtectedRouteProps) 
             <Link to="/dashboard">
               <Button variant="primary" size="md">
                 <LayoutDashboard className="h-4 w-4" />
-                返回临床工作台
+                返回工作台
               </Button>
             </Link>
             <Link to="/runs">

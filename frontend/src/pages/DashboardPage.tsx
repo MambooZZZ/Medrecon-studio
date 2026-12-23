@@ -41,10 +41,10 @@ const STATUS_CN: Record<string, string> = {
 };
 
 const ROLE_SUBTITLE: Record<string, string> = {
-  ADMIN: "全局运行态势、科室项目隔离与质控效能总览",
-  RESEARCHER: "待处理重建申请单、异步计算进度与节点缓存效率",
-  REVIEWER: "待核验临床记录、影像质控状态与统计趋势",
-  CLINICIAN: "本科室申请单进度、关联病例状态与规划辅助总览",
+  ADMIN: "全局运行态势、项目白名单隔离与质控效能总览",
+  RESEARCHER: "待处理重建委托、异步计算进度与节点缓存效率",
+  REVIEWER: "待核验重建记录、质控预检状态与统计趋势",
+  CLINICIAN: "本课题委托进度、关联病例状态与定稿成果总览",
 };
 
 export function DashboardPage() {
@@ -239,7 +239,7 @@ export function DashboardPage() {
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <h1 className="m-0 text-xl font-bold tracking-tight text-slate-900">
-            临床工作台
+            工作台
             {selectedProject && (
               <span className="ml-2 text-sm font-medium text-sky-700">
                 · {selectedProject.name}
@@ -286,7 +286,7 @@ export function DashboardPage() {
               {summary?.accessible_volumes ?? "—"}
             </div>
             <div className="text-[11px] text-slate-400">
-              临床记录 {summary?.total_records ?? 0} 份
+              委托记录 {summary?.total_records ?? 0} 份
             </div>
           </div>
         </Card>
@@ -302,7 +302,7 @@ export function DashboardPage() {
             <ClipboardList className="h-5 w-5" />
           </div>
           <div>
-            <div className="text-xs font-medium text-slate-500">待处理申请/任务</div>
+            <div className="text-xs font-medium text-slate-500">待处理委托/任务</div>
             <div className="tabular-nums text-2xl font-bold text-slate-900">
               {summary?.pending_tasks_count ?? "—"}
             </div>
@@ -361,7 +361,7 @@ export function DashboardPage() {
               to="/clinical-records"
               className="inline-flex items-center gap-1 text-xs font-medium text-sky-700 no-underline hover:underline"
             >
-              查看全部申请单
+              查看全部委托单
               <ArrowRight className="h-3.5 w-3.5" />
             </Link>
           </div>
@@ -414,7 +414,7 @@ export function DashboardPage() {
               <Button variant="primary" size="md" className="w-full justify-between">
                 <span className="inline-flex items-center gap-2">
                   <Plus className="h-4 w-4" />
-                  发起临床重建申请
+                  发起重建委托单
                 </span>
                 <ArrowRight className="h-4 w-4" />
               </Button>
@@ -423,7 +423,7 @@ export function DashboardPage() {
               <Button variant="secondary" size="md" className="w-full justify-between">
                 <span className="inline-flex items-center gap-2">
                   <UserRound className="h-4 w-4 text-sky-600" />
-                  管理脱敏患者档案
+                  管理脱敏受试者
                 </span>
                 <ArrowRight className="h-4 w-4 text-slate-400" />
               </Button>
@@ -486,8 +486,8 @@ export function DashboardPage() {
       {/* Bottom: 2×2 ECharts Analytics */}
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
         <EChartCard
-          title="临床分类 / 解剖部位分布"
-          subtitle="按授权项目统计申请单分类（无申请单时回退显示病例部位）"
+          title="部位分类 / 解剖区域分布"
+          subtitle="按授权项目统计委托分类（无委托时回退显示病例部位）"
           option={categoryOption}
           empty={(analytics?.category_distribution?.length ?? 0) === 0}
         />
@@ -498,8 +498,8 @@ export function DashboardPage() {
           empty={(analytics?.daily_trend ?? []).every((p) => p.volumes === 0 && p.runs === 0)}
         />
         <EChartCard
-          title="临床申请与任务状态分布"
-          subtitle="实时反映流程流转进度（Phase 5a 将接入质控缺陷分布）"
+          title="委托单与任务状态分布"
+          subtitle="实时反映流程流转进度（后续接入质控缺陷分布）"
           option={statusOption}
           empty={
             (analytics?.record_statuses?.length ?? 0) === 0 &&

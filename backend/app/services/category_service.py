@@ -22,7 +22,7 @@ DEFAULT_CATEGORIES: tuple[tuple[str, str, str, str, str, int], ...] = (
         "rib_thorax_bone",
         "肋骨/胸廓骨骼",
         "胸部骨骼",
-        "用于肋骨骨折、胸廓畸形、胸骨及胸部骨骼术前三维重建与规划。",
+        "用于胸廓肋骨与胸骨的 HU 阈值提取、去床、平滑抽稀与 SPACE=RAS STL 重建导出。",
         10,
     ),
     (
@@ -30,7 +30,7 @@ DEFAULT_CATEGORIES: tuple[tuple[str, str, str, str, str, int], ...] = (
         "lung_nodule_parenchyma",
         "肺部结节/肺实质",
         "肺实质与气道",
-        "用于肺实质提取、肺叶/结节体积量化对比与术前辅助评估。",
+        "用于肺实质提取、连通域清洗、掩码体积计量及 GT 3D Dice/IoU 基准对比。",
         20,
     ),
     (
@@ -38,7 +38,7 @@ DEFAULT_CATEGORIES: tuple[tuple[str, str, str, str, str, int], ...] = (
         "spine_vertebra",
         "脊柱椎体",
         "胸腰椎",
-        "用于椎体骨折、退变及椎弓根置钉规划三维建模。",
+        "用于胸腰椎椎体三维重建、参数复现验证与表面网格几何核验。",
         30,
     ),
     (
@@ -46,7 +46,7 @@ DEFAULT_CATEGORIES: tuple[tuple[str, str, str, str, str, int], ...] = (
         "clavicle_scapula",
         "肩胛/锁骨",
         "肩带骨",
-        "用于锁骨与肩胛骨创伤评估及内固定方案规划。",
+        "用于锁骨与肩胛骨区域三维重建、网格水密性检查及多视角存档。",
         40,
     ),
     (
