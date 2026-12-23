@@ -20,4 +20,7 @@
 
 ## 实测证据
 
-第 2~3 周在真实 `CT-chest.nrrd` 骨骼模板上仅修改 `smooth_1.iterations`（`10 → 18`）二次运行，7/9 上游节点全部 `cache_hit=True, duration_ms=0`，总耗时由 `56.70 s` 缩短至 `8.20 s`。
+均基于真实 `CT-chest.nrrd` 骨骼模板（首次全量运行 `56.70 s`），仅修改下游 `smooth_1.iterations` 触发二次运行，7/9 上游节点全部 `cache_hit=True, duration_ms=0`：
+
+1. **第 2 周 Docker 双队列 API 端到端实测**（`smooth_1.iterations`：`10 → 15`）：总耗时由 **`56.70 s` 缩短至 `7.27 s`**；
+2. **第 3 周前端工作台“载入改参再跑”浏览器实测**（`smooth_1.iterations`：`10 → 18`，增加 3 轮平滑迭代）：总耗时由 **`56.70 s` 缩短至 `8.20 s`**，最终 `export_1.mesh` 表面积由 `2178.3 cm²` 降至 `1927.6 cm²`。

@@ -13,7 +13,7 @@
 | **质控与协同** | `REVIEWER` 仅只读浏览，无审阅与沟通闭环 | 完整**两道质控门禁**（门禁一：DICOM 脱敏复核放行；门禁二：带 RAS 坐标批注的审阅签收/打回返工）+ **病例图文协同会诊流（PG + 3 s 轮询）** |
 | **成果交付与治理** | 仅单文件 STL 与离线 HTML 报告 | 增加**工作台 ECharts 统计看板**、**同 SOP 批量跑批（`batches`）**、**Word `.docx` + 离线 HTML 双格式报告（含医师签核栏）**、**CSV 汇总导出**、**回收站恢复**、**站内通知**、**系统参数字典**与**管理员运维看板** |
 | **外部 AI 扩展** | 仅本地经典算子 | 保留零训练门槛经典算子为主体，明确定义**可插拔 ONNX / HTTP 外部 AI 推理适配器契约**（分类/检测/3D 分割/医疗 LLM 均按统一标准接入） |
-| **数据模型** | 8 张核心表（`0001_initial_schema.py`） | 保持 8 张核心表不变，通过 `0002` / `0003` 向后兼容迁移扩充至 **4 大域 19 张正交业务表** |
+| **数据模型** | 8 张核心表（`0001_initial_schema.py`） | 保持 8 张核心表不变，通过 `0002` / `0003` / `0004` 向后兼容迁移演进至 **4 大核心域 19 张表 + Phase C 5 张扩展表（终态共 24 张；截至阶段 4b 已落地 `0001`+`0002` 共 13 张）** |
 
 ---
 
@@ -207,15 +207,16 @@ sequenceDiagram
 
 ---
 
-## 5. 完整数据模型设计（PostgreSQL 4 大域 19 张表）
+## 5. 完整数据模型设计（PostgreSQL：4 大核心域 19 张表 + Phase C 5 张扩展表，终态共 24 张）
 
 ### 5.1 域划分与迁移演进路线
 
-| 迁移批次 | 迁移脚本 | 新增/演进内容 | 向后兼容性 |
+| 迁移批次 | 迁移脚本 | 新增/演进内容 | 累计表数与兼容性 |
 | :--- | :--- | :--- | :--- |
-| **已落地（Week 1）** | `0001_initial_schema.py` | **域一（核心影像与重建引擎，8 张表）**：`users`、`volumes`、`pipeline_templates`、`pipeline_runs`、`node_executions`、`artifacts`、`evaluation_comparisons`、`audit_logs` | 基线（不可修改） |
-| **增量批次 1（Week 4a）** | `0002_clinical_archive_and_projects.py` | **域二（组织、患者与临床档案，5 张表）**：`projects`、`project_members`、`patients`、`clinical_categories`、`clinical_records`；并向 `users`、`volumes`、`pipeline_templates` 添加带默认值的可空/默认列（自动初始化 `default` 共享项目与预置分类，回填已有 `volumes`） | 100% 向后兼容；Week 1–3 全量测试零修改通过 |
-| **增量批次 2（Week 4b）** | `0003_qc_collab_and_governance.py` | **域三（质控与会诊，3 张表）**：`review_tasks`、`review_comments`、`consultation_messages`；**域四（批量与治理，3 张表）**：`batches`、`notifications`、`system_settings`；`pipeline_runs` 增 `batch_id`（可空）与 `review_status`（默认 `'NONE'`） | 100% 向后兼容；所有新列可空或带默认值 |
+| **已落地（Week 1）** | `0001_initial_schema.py` | **域一（核心影像与重建引擎，8 张表）**：`users`、`volumes`、`pipeline_templates`、`pipeline_runs`、`node_executions`、`artifacts`、`evaluation_comparisons`、`audit_logs` | **8 张表**；基线（不可修改） |
+| **已落地（Week 4b · Phase A）** | `0002_clinical_archive_and_projects.py`（修订号 `0002_clinical_archive`） | **域二（组织、患者与临床档案，5 张表）**：`projects`、`project_members`、`patients`、`clinical_categories`、`clinical_records`；并向 `users`、`volumes`、`pipeline_templates` 添加带默认值的可空/默认列（自动初始化 `default` 共享项目与预置分类，回填已有 `volumes`） | **累计 13 张表（当前库实际状态）**；100% 向后兼容，Week 1–4a 测试零修改全绿 |
+| **规划中（Week 5a · Phase B）** | `0003_qc_collab_and_governance.py` | **域三（质控与会诊，3 张表）**：`review_tasks`、`review_comments`、`consultation_messages`；**域四（批量与治理，3 张表）**：`batches`、`notifications`、`system_settings`；`pipeline_runs` 增 `batch_id`（可空）与 `review_status`（默认 `'NONE'`） | **累计 19 张表**；所有新列可空或带默认值 |
+| **规划中（Week 5b–6 · Phase C）** | `0004_platform_extensions.py` | **Phase C 扩展域（5 张表）**：`model_assets`、`ai_model_cards`、`knowledge_docs`、`announcements`、`user_favorites` | **终态 24 张表**；按批启用，零破坏核心业务 |
 
 ### 5.2 核心实体关系图（ER Diagram）
 

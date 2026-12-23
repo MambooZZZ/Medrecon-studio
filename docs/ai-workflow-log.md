@@ -234,3 +234,13 @@
     1. `admin` 登录直达 `/dashboard`（4 KPI + 2×2 ECharts `7/14/30` 天切换 + 侧栏折叠/展开）；`/admin/projects` 新建 `PRIVATE` 项目 `cardio_priv` 并仅加 `researcher`；`/admin/categories` 验证 5 预置分类并新建/启停 `pelvis_e2e`；`/admin/users` 显示 `clinician`（`张临床医师` · `临床医师`）。
     2. `clinician` 登录确认侧栏隐藏「重建工坊」与「系统治理」、直访 `/workbench` 呈现 `403 · 无权访问`、项目列表不含 `cardio_priv`；`/patients` 输入手机号被 `400 PHI_INPUT_REJECTED` 拦截后建档 `PAT-E2E-001`；`/clinical-records` 发起加急申请单 `CR-20261221-92B0`。
     3. `researcher` 登录工作台待办置顶看到加急 `CR-20261221-92B0`，顶栏项目切换器实时可见并验证切换 `胸外私有课题` 时 `授权病例总数` 从 `2 → 0 → 2` 联动更新；进入一体化诊疗页绑定 `CT-F29D4D64-80A3` 与 `Run 70235e84`，NiiVue 2D/3D 叠图正常；切换「创伤急救 Ⅰ~Ⅴ 级」勾选「张力性气胸」保存生成规则参考建议（`Ⅰ级 · 濒危/即刻致命伤（单项否决）`、`DISABLED`、强制免责声明），刷新页面后模型与参考建议均完整持久化。
+
+
+## 2026-12-23 · 文档口径对齐与一致性修复
+
+- **任务**：修复阶段 4b 复核发现的 4 处文档自相矛盾与口径不统一问题（纯 Markdown 对齐，零改动业务源码与数据库迁移）。
+- **产出**：
+  - [README.md](README.md) 与 [docs/architecture.md](docs/architecture.md)：统一版本号为 `v3.1` / `SRS v2.1`，明确区分“当前 4b 已落地 `0001`+`0002` 共 13 张表”、“阶段 5a `0003` 累计 19 张表”与“Phase C `0004` 终态 24 张表”，修正 §5.1 迁移批次标签。
+  - [docs/adr/004-immutable-run-rerun-and-cache.md](docs/adr/004-immutable-run-rerun-and-cache.md) 与 [docs/defense-qa.md](docs/defense-qa.md) Q7：明确区分两轮真实缓存复用实测参数口径——第 2 周 Docker API 实测（`smooth_1.iterations` `10 → 15`，`56.70 s → 7.27 s`）与第 3 周前端改参实测（`10 → 18`，`56.70 s → 8.20 s`）。
+  - [docs/defense-qa.md](docs/defense-qa.md) Q1 & 第二节：补充截至阶段 4b 的非生成源码行数口径（`engine` 2,478 行 `11.9%`、`backend/app` 8,063 行 `38.7%`、`frontend/src` TS/TSX 10,309 行 `49.4%`，业务与平台层合计 `88.1%`）；为 5 分钟答辩剧本增加 `v1.0-Full` 最终态标注及“4b 当前可演示 vs 5a/5b–6 待解锁”清单。
+- **测试证据**：纯文档修正，未改动任何 `engine/`、`backend/`、`frontend/` 源码与迁移脚本，阶段 4b 全量测试基线零影响。
