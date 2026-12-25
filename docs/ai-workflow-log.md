@@ -344,3 +344,16 @@
   - **`coronacases_001` 真实 CT 基准（`512×512×301`，`0.8105×0.8105×1.0 mm`，`ct_lung_recon` 预设）**：离线总耗时 **`51.78 s`**，双肺全前景 **3D Dice = `0.9629`**、**3D IoU = `0.9285`**、体积 GT `3319.69 cm³` vs Pred `3462.00 cm³`（`+142.31 cm³` / `+4.29%`），网格 `1,015,756 → 300,000` 面，表面积 `2541.28 cm²`。
   - **生产 Docker Compose 扩容与故障隔离演练**：`docker compose -f deploy/docker-compose.yml config -q` 退出码 `0`；冷启动 22 s 自动完成 `0001→0003` 迁移与 4 角色/2 预设种子；`--scale worker_compute=2` 正常拉起双计算节点；`stop worker_compute` 期间 `http://127.0.0.1:8080/api/v1/healthz` 仍返 `200 {"status":"ok","checks":{"postgres":"ok","redis":"ok","storage":"ok"}}`；`start worker_compute` 即刻恢复。
   - **生产 Nginx 入口（`http://127.0.0.1:8080`）浏览器 E2E（`0` 控制台错误、`0` WebGL 错误、`0` 异常 4xx·5xx）**：完整走通 `admin`（`/dashboard` + `/admin/ops` 全绿）→ `clinician`（`PAT-PROD-001` + 加急委托 `CR-20261223-5623`）→ `researcher`（上传 `mock_phi_prod_e2e.zip` 门禁一放行 + `ct_bone_recon` 重建 `9/9` + 截图存档 + 离线 HTML & Word `.docx` `155,896 B` 导出 + 质控预检 + 门禁二提审）→ `reviewer`（RAS 坐标批注 `10.50, -5.00, 12.00` + 签收定稿 + 讨论流留痕 + `/batches`/`/evaluations`/`/help` 巡检）。
+
+
+## 2026-12-24 · 全仓文档口径同步至 `v1.0-release`
+
+- **任务**：对齐 `v1.0-release`（`3d75098`）交付实态，消除多份核心文档中仍停留在 4b/5a 前的版本号、表数/页数、实施状态与源码规模漂移（纯 Markdown 修订，零改动业务源码与迁移脚本）。
+- **产出**：
+  - [README.md](README.md)：更新至 `v1.0-release`（19 张业务表 / 21 个前端页面 / 22 个 API 模块，`engine` 27/27、`backend` 39/39，`coronacases_001` Dice `0.9629` / `51.78 s`）与生产 Compose 启动入口；
+  - [docs/architecture.md](architecture.md)（v3.3）：更新 `0003` 已落地状态、Dashboard SQL 下沉、v2.0 未建表边界与 Week 5a / 5b–6 里程碑状态；
+  - [docs/srs.md](srs.md)（v2.3）：将 `FR-1.3`、`FR-1.5` 更新为已落地；
+  - [docs/api-contract.md](api-contract.md)（v3.3）：将全部已上线端点标为 `✅`，`v2.0` 扩展端点统一标为 `v2.0 延后`，并如实标注 `POST /ops/backup-record` 未实施（`v2.0 延后`）；
+  - [docs/ui-ux-design-spec.md](ui-ux-design-spec.md)（v3.3）：去掉侧栏与路由表中已落地页的 `*` / `Phase B` 待实施标记；
+  - [docs/defense-qa.md](defense-qa.md)：更新 `v1.0-release` 实测非生成代码行数口径（`engine` 2,900 行 / 9.3%、`backend` 14,055 行 / 45.1%、`frontend` 14,210 行 / 45.6%，合计 31,165 行，工程平台占比 **90.7%**）。
+- **测试证据**：纯文档更新，未修改任何代码或迁移脚本；已通过关键字扫描与 `api/v1/ops.py`、`router.py` 实态交叉核验。

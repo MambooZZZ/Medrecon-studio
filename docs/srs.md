@@ -1,10 +1,10 @@
-# MedRecon Studio 可复现 CT 三维重建与质控工作台 — 软件需求规格说明书（SRS v2.2 · 定位 A 收束版）
+# MedRecon Studio 可复现 CT 三维重建与质控工作台 — 软件需求规格说明书（SRS v2.3 · `v1.0-release` 定稿版）
 
 | 文档属性 | 内容 |
 | :--- | :--- |
 | **产品名称** | MedRecon Studio（可复现 CT 三维重建与质控工作台） |
-| **文档版本** | **v2.2（2026-12-23 · 定位 A 收束修订；历史基线 `docs-v3.1-sealed`）** |
-| **关联文档** | [docs/architecture.md](architecture.md)（v3.2 定位 A 收束）、[docs/api-contract.md](api-contract.md)、[docs/ui-ux-design-spec.md](ui-ux-design-spec.md)、[docs/adr/006-clinical-platform-expansion.md](adr/006-clinical-platform-expansion.md) |
+| **文档版本** | **v2.3（2026-12-24 · `v1.0-release` 交付对齐；历史基线 `docs-v3.1-sealed`）** |
+| **关联文档** | [docs/architecture.md](architecture.md)（v3.3 `v1.0-release`）、[docs/api-contract.md](api-contract.md)、[docs/ui-ux-design-spec.md](ui-ux-design-spec.md)、[docs/adr/006-clinical-platform-expansion.md](adr/006-clinical-platform-expansion.md) |
 
 ---
 
@@ -125,8 +125,8 @@ flowchart TD
 ### FR-1 认证、4 角色层级 RBAC 与账户安全
 - **FR-1.1 登录鉴权与实时吊销**（`v1.0-Done`）：Argon2id 密码哈希 + 8h JWT，每次请求查库核验 `is_active` 与最新 `role`。*AC*：停用账号后旧 Token 立即返 `401/403`。
 - **FR-1.2 4 角色用户管理、重置密码与强制下线**（`v1.0-Core` / Phase B）：管理员分页查询、新建用户（支持 `CLINICIAN`）、启停账号、改角色；重置密码与一键强制下线（刷新 `token_valid_after`）归入 Phase B；CSV 批量导入已延后至 v2.0。*AC*：非 `ADMIN` 访问 `/users` 返 `403`。
-- **FR-1.3 顶栏账户安全弹窗（自主改密 + 退出所有设备）**（`Phase B 待实施`）：**不设独立 `/profile` 个人中心页面，不做头像、阅片偏好、星标收藏与登录记录面板**；点击顶栏右上角用户区域弹出轻量模态框，仅提供校验旧密码后的**自主修改密码**（`POST /auth/change-password`）与**退出所有设备**（`POST /auth/logout-all`，刷新 `token_valid_after` 令全部旧会话失效）。*AC*：旧密码错误或与原密码相同返回 `400`；修改成功或全部注销后旧 Token 立即返 `401`。
-- **FR-1.5 帮助与术语中心（`/help`）**（`Phase B 待实施`）：纯静态、零后端接口的离线帮助页（侧栏底部直达），包含定位 A 3 步上手指引、NiiVue 2D/3D 阅片交互速查、影像与重建质控术语表及合规免责声明。*AC*：全角色随时可访问，断网亦可浏览。
+- **FR-1.3 顶栏账户安全弹窗（自主改密 + 退出所有设备）**（`v1.0-release 已落地`）：**不设独立 `/profile` 个人中心页面，不做头像、阅片偏好、星标收藏与登录记录面板**；点击顶栏右上角用户区域弹出轻量模态框，仅提供校验旧密码后的**自主修改密码**（`POST /auth/change-password`）与**退出所有设备**（`POST /auth/logout-all`，刷新 `token_valid_after` 令全部旧会话失效）。*AC*：旧密码错误或与原密码相同返回 `400`；修改成功或全部注销后旧 Token 立即返 `401`。
+- **FR-1.5 帮助与术语中心（`/help`）**（`v1.0-release 已落地`）：纯静态、零后端接口的离线帮助页（侧栏底部直达），包含定位 A 3 步上手指引、NiiVue 2D/3D 阅片交互速查、影像与重建质控术语表及合规免责声明。*AC*：全角色随时可访问，断网亦可浏览。
 - **FR-1.4 登录防爆破限流**（`v1.0-Full`）：同 IP 或用户名 5 分钟连续失败 5 次触发 `429` 临时锁定并写审计日志。
 
 ### FR-2 角色化临床工作台、ECharts 统计看板与站内通知

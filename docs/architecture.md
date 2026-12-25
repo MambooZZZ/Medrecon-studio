@@ -1,15 +1,15 @@
-# MedRecon Studio：可复现 CT 三维重建与质控工作台 — 系统架构与数据设计说明书（v3.2 · 定位 A 收束版）
+# MedRecon Studio：可复现 CT 三维重建与质控工作台 — 系统架构与数据设计说明书（v3.3 · `v1.0-release` 定稿版）
 
 > [!IMPORTANT]
-> **版本声明（v3.2 · 定位 A 收束）**：本架构基于 `docs-v3.1-sealed` 基线于 **2026-12-23** 完成定位 A 收束修订。**当前数据库已落地 13 张表**（`0001` 8 张 + `0002` 5 张），Phase B 目标为 **19 张表**（`+0003`）；原 `0004` Phase C 扩展表（公告栏/收藏/知识库 `pgvector`/模型资产库/AI 模型卡）及全站 1v1 IM 浮窗、LLM 诊疗通道、`trauma_triage` 急救分诊量表已从本期主线移出至 v2.0 可选扩展。
+> **版本声明（v3.3 · `v1.0-release`）**：本架构基于 `docs-v3.1-sealed` 基线经定位 A 收束修订，并已随 **`v1.0-release`（`3d75098`）** 完整落地。**当前数据库已落地 19 张业务表**（`0001` 8 张 + `0002` 5 张 + `0003` 6 张）；原 `0004` Phase C 扩展表（公告栏/收藏/知识库 `pgvector`/模型资产库/AI 模型卡）及全站 1v1 IM 浮窗、LLM 诊疗通道、`trauma_triage` 急救分诊量表已从本期主线移出至 v2.0 可选扩展。
 
-### 定位 A 收束与现实边界说明（2026-12-23）
+### 定位 A 收束与现实边界说明（`v1.0-release`）
 - **定位收束**：统一聚焦「影像后处理 / 医工科研团队的可复现三维重建与质控工作台」；将 `clinical_rule_engine.py` 从急诊创伤分诊重构为基于真实 `spatial_meta`、`node_executions.metrics`、`deid_report` 与 `EvaluationComparison` 的 **`recon_qc_precheck`（交付质控预检）+ `benchmark_protocol`（科研复现预检）**。
 - **如实表述架构边界**：
   1. `StorageBackend` 已隔离数据库与 API 层的存储键，但 `tasks_compute.py`、`tasks_ingest.py` 与 `report_builder.py` 当前仍通过 `resolve_path()` 传递本地 `Path` 给 `medrecon_engine`；未来切换 `S3StorageBackend` 时需补充临时文件下载/上传适配层，并非“零改动替换”。
   2. `audit_logs` 当前在应用层保证只追加，尚未叠加数据库级 `REVOKE UPDATE/DELETE` 或触发器。
-  3. `patient_service.py` 的防明文 PHI 校验通过正则拦截 15/18 位身份证号与 11 位手机号格式，自由文本里的姓名/住址仍须人工遵守脱敏规范。
-  4. `dashboard_service.py` 当前在应用层汇总统计，数据量增长后需下沉为 SQL `GROUP BY` 聚合以长期守住 P95 `< 300 ms`。
+  3. `patient_service.py` 与 `consultation_service.py` 的防明文 PHI 校验通过正则拦截 15/18 位身份证号与 11 位手机号格式，自由文本里的姓名/住址仍须人工遵守脱敏规范。
+  4. `dashboard_service.py` 已在 **5b–6（`3d75098`）下沉为 PostgreSQL `GROUP BY` / `FILTER` / `date_trunc` / `JSONB` 聚合**（O(1) SQL 语句数 ≤ 10 条）。
 
 ### v3.0 相对 v2.5 的扩展摘要（依据 ADR-006）
 
@@ -21,7 +21,7 @@
 | **质控与协同** | `REVIEWER` 仅只读浏览，无审阅与沟通闭环 | 完整**两道质控门禁**（门禁一：DICOM 脱敏复核放行；门禁二：带 RAS 坐标批注的审阅签收/打回返工）+ **病例图文协同会诊流（PG + 3 s 轮询）** |
 | **成果交付与治理** | 仅单文件 STL 与离线 HTML 报告 | 增加**工作台 ECharts 统计看板**、**同 SOP 批量跑批（`batches`）**、**Word `.docx` + 离线 HTML 双格式报告（含医师签核栏）**、**CSV 汇总导出**、**回收站恢复**、**站内通知**、**系统参数字典**与**管理员运维看板** |
 | **外部 AI 扩展** | 仅本地经典算子 | 保留零训练门槛经典算子为主体，明确定义**可插拔 ONNX / HTTP 外部 AI 推理适配器契约**（分类/检测/3D 分割/医疗 LLM 均按统一标准接入） |
-| **数据模型** | 8 张核心表（`0001_initial_schema.py`） | 保持 8 张核心表不变，通过 `0002` / `0003` / `0004` 向后兼容迁移演进至 **4 大核心域 19 张表 + Phase C 5 张扩展表（终态共 24 张；截至阶段 4b 已落地 `0001`+`0002` 共 13 张）** |
+| **数据模型** | 8 张核心表（`0001_initial_schema.py`） | 保持 8 张核心表不变，通过 `0002` / `0003` 向后兼容迁移演进至 **4 大核心域 19 张业务表（`v1.0-release` 已全部落地）**；原 `0004` Phase C 设想已移出至 v2.0 |
 
 ---
 
@@ -195,16 +195,16 @@ sequenceDiagram
 
 ---
 
-## 5. 完整数据模型设计（PostgreSQL：4 大核心域 19 张表 + Phase C 5 张扩展表，终态共 24 张）
+## 5. 完整数据模型设计（PostgreSQL：4 大核心域 19 张表，`v1.0-release` 已全部落地）
 
 ### 5.1 域划分与迁移演进路线
 
 | 迁移批次 | 迁移脚本 | 新增/演进内容 | 累计表数与兼容性 |
 | :--- | :--- | :--- | :--- |
 | **已落地（Week 1）** | `0001_initial_schema.py` | **域一（核心影像与重建引擎，8 张表）**：`users`、`volumes`、`pipeline_templates`、`pipeline_runs`、`node_executions`、`artifacts`、`evaluation_comparisons`、`audit_logs` | **8 张表**；基线（不可修改） |
-| **已落地（Week 4b · Phase A）** | `0002_clinical_archive_and_projects.py`（修订号 `0002_clinical_archive`） | **域二（组织、患者与临床档案，5 张表）**：`projects`、`project_members`、`patients`、`clinical_categories`、`clinical_records`；并向 `users`、`volumes`、`pipeline_templates` 添加带默认值的可空/默认列（自动初始化 `default` 共享项目与预置分类，回填已有 `volumes`） | **累计 13 张表（当前库实际状态）**；100% 向后兼容，Week 1–4a 测试零修改全绿 |
-| **规划中（Week 5a · Phase B）** | `0003_qc_collab_and_governance.py` | **域三（质控与会诊，3 张表）**：`review_tasks`、`review_comments`、`consultation_messages`；**域四（批量与治理，3 张表）**：`batches`、`notifications`、`system_settings`；`pipeline_runs` 增 `batch_id`（可空）与 `review_status`（默认 `'NONE'`） | **累计 19 张表**；所有新列可空或带默认值 |
-| **规划中（Week 5b–6 · Phase C）** | `0004_platform_extensions.py` | **Phase C 扩展域（5 张表）**：`model_assets`、`ai_model_cards`、`knowledge_docs`、`announcements`、`user_favorites` | **终态 24 张表**；按批启用，零破坏核心业务 |
+| **已落地（Week 4b · Phase A）** | `0002_clinical_archive_and_projects.py`（修订号 `0002_clinical_archive`） | **域二（组织、患者与临床档案，5 张表）**：`projects`、`project_members`、`patients`、`clinical_categories`、`clinical_records`；并向 `users`、`volumes`、`pipeline_templates` 添加带默认值的可空/默认列（自动初始化 `default` 共享项目与预置分类，回填已有 `volumes`） | **累计 13 张表**；100% 向后兼容，Week 1–4a 测试零修改全绿 |
+| **已落地（Week 5a · Phase B）** | `0003_qc_collab_and_governance.py`（修订号 `0003_qc_collab_governance`） | **域三（质控与讨论，3 张表）**：`review_tasks`、`review_comments`、`consultation_messages`（仅 `RECORD\|PROJECT` 精简列）；**域四（批量与治理，3 张表）**：`batches`、`notifications`、`system_settings`；`pipeline_runs` 增 `batch_id`（可空）与 `review_status`（默认 `'NONE'`） | **累计 19 张表（当前库实际状态）**；所有新列可空或带默认值 |
+| **已移出本期（v2.0 可选）** | 原 `0004_platform_extensions.py`（未创建） | 原设想表：`model_assets`、`ai_model_cards`、`knowledge_docs`、`announcements`、`user_favorites` | 本期不建表，保留文档备查 |
 
 ### 5.2 核心实体关系图（ER Diagram）
 
@@ -441,5 +441,5 @@ Medrecon-studio/
 | **Week 1–3（已完成）** | 几何验证 + 引擎/调度底座 + 前端编排与 3D 阅片 | 9 Must 算子、2 预设、双队列缓存调度、React Flow + RJSF + NiiVue + Tailwind v4 浅色医疗风 | `engine` 21/21、`backend` 20/20、Docker 双 Worker 实跑与 7 页浏览器 E2E 全绿 |
 | **Week 4a（核心闭环收尾）** | 补齐 v1.0-Core 剩余核心闭环 | PG 单源取消（`CANCELLING`）与重跑、GT Dice/IoU 对比与叠色、血缘图、截图上传与同步离线 HTML/Word 报告、DICOM 脱敏与 `dicom_deid.zip`、用户管理与审计日志 | 取消/重跑/GT 对比集成测试全绿；离线 HTML 与 `.docx` 报告打开无裂图；虚构 PHI 脱敏零明文残留 |
 | **Week 4b（临床平台大改 Phase A）** | 落地成熟医院业务骨架与导航重构 | `0002` 迁移（`projects`、`project_members`、`patients`、`clinical_categories`、`clinical_records` + 4 角色 `CLINICIAN`）；左侧分组导航栏 + 顶栏项目切换；**角色化工作台与 ECharts 统计看板**；患者/分类字典/临床申请单与规则引擎参考建议持久化 | `PRIVATE` 项目非成员访问返 `403`，默认 `SHARED` 零破坏；工作台 ECharts 看板实时反映数据库统计；Week 1–3 全量测试持续全绿 |
-| **Week 5a（Phase B · 待实施）** | 补齐两道质控门禁、病例级质控讨论与工程治理 | `0003` 迁移（`review_tasks`、`review_comments`、`consultation_messages`〔仅 `RECORD`/`PROJECT` 质控讨论〕、`batches`、`notifications`、`system_settings`）；门禁一 DICOM 脱敏复核放行；**门禁二质控审阅（RAS 坐标批注 + SoD 制审分离 + 打回返工）**；统一 `ReportContext` ViewModel（离线 HTML 含预检与签核栏，可选 `.docx`）；同 SOP 批量跑批、CSV 对比汇总导出、回收站恢复、个人改密与管理员运维看板 | 完整跑通“委托建单 → 技师脱敏放行/重建提审 → 离线质控预检 → 审阅员 RAS 批注打回与讨论留痕 → 技师缓存重跑再提审 → 审阅签收（SoD 拦截自审）→ 导出含签核结论报告”闭环 |
-| **Week 5b–6（生产交付与答辩 · 待实施）** | 全栈容器化、CI、真实 CT GT 基准与答辩彩排 | 生产 `deploy/docker-compose.yml`（Nginx `512m` + 全栈容器）、`.github/workflows/ci.yml`、`--scale worker_compute=2` 扩容演练；补齐 `coronacases_001` 真实 CT GT Dice 基准；修复已知安全/性能小项（`PATCH status` 限制、`ensure_project_access` 事务、`rate_limit` 连接释放、`dashboard` SQL 聚合）；5 分钟定位 A 演示彩排 | 干净环境 `docker compose up -d` 一次跑通定位 A 全链路验收剧本 |
+| **Week 5a（Phase B · 已完成，`week5a-qc-loop` + `d40a954`）** | 补齐两道质控门禁、病例级质控讨论、双格式报告与工程治理 | `0003` 迁移（`review_tasks`、`review_comments`、`consultation_messages`〔仅 `RECORD`/`PROJECT`〕、`batches`、`notifications`、`system_settings`）；门禁一 DICOM 脱敏复核放行；**门禁二质控审阅（RAS 坐标批注 + SoD 制审分离 + 转派/打回返工）**；统一 `ReportContext` ViewModel（离线 HTML + Word `.docx`）；同 SOP 批量跑批、CSV 对比汇总导出、回收站恢复、账户安全弹窗、静态 `/help` 与只读 `/admin/ops` 看板 | `engine` 27/27、`backend` 37/37、混合环境 4 角色浏览器 E2E 零错误通过 |
+| **Week 5b–6（生产交付与发布 · 已完成，`v1.0-release`）** | 全栈容器化、CI、Dashboard SQL 下沉与真实 CT GT 基准 | 生产 `deploy/docker-compose.yml`（Nginx `512m` + `${MEDRECON_HTTP_PORT:-8080}:80` + `--scale worker_compute=2`）、`.github/workflows/ci.yml`、`dashboard_service.py` SQL 聚合下沉；`coronacases_001` 真实 CT GT 基准（3D Dice `0.9629`、`51.78 s`）；文档定稿 | `engine` 27/27、`backend` 39/39、生产 Compose 冷启动/扩容/故障隔离与 `:8080` 全链路浏览器 E2E 通过 |
