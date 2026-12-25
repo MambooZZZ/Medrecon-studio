@@ -35,5 +35,8 @@ dev = [
 where = ["."]
 include = ["app*"]
 
+[tool.setuptools.package-data]
+app = ["templates/*.html"]
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]

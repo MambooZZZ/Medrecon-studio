@@ -357,3 +357,11 @@
   - [docs/ui-ux-design-spec.md](ui-ux-design-spec.md)（v3.3）：去掉侧栏与路由表中已落地页的 `*` / `Phase B` 待实施标记；
   - [docs/defense-qa.md](defense-qa.md)：更新 `v1.0-release` 实测非生成代码行数口径（`engine` 2,900 行 / 9.3%、`backend` 14,055 行 / 45.1%、`frontend` 14,210 行 / 45.6%，合计 31,165 行，工程平台占比 **90.7%**）。
 - **测试证据**：纯文档更新，未修改任何代码或迁移脚本；已通过关键字扫描与 `api/v1/ops.py`、`router.py` 实态交叉核验。
+
+
+## 2026-12-26 · 首次推送 GitHub 并修复 CI 非 editable 打包遗漏
+
+- **任务**：创建公开仓库 `MambooZZZ/Medrecon-studio`、推送 `main` 与全部 12 个里程碑标签，并排查首个云端 GitHub Actions CI（run `51825921360`）失败项。
+- **发现的问题**：3 个 Job（Engine / Frontend / Compose）全部通过；`Backend Integration Tests (PG 16 + Redis 7)` 37/39 通过，仅 2 个 HTML 报告测试报错 `jinja2.exceptions.TemplateNotFound: 'run_report.html'`——原因是 `backend/pyproject.toml` 未声明 `[tool.setuptools.package-data] app = ["templates/*.html"]`，导致 CI 非 editable `pip install "./backend[dev]"` 未打包 HTML 模板。
+- **修正**：在 [backend/pyproject.toml](backend/pyproject.toml) 补齐 `app = ["templates/*.html"]`（经扫描 `backend/app/` 内无其他非 `.py` 资产文件）。
+- **测试证据**：待本次提交推送后复跑 GitHub Actions CI 全绿核验。
